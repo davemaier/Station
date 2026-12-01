@@ -59,6 +59,10 @@ Item {
   property var reportError: null
   property var ready: null
   property var finishAuthorityMigration: null
+  // Display setups. previewReady: a preview has fully applied and its countdown
+  // runs. layoutKept(displays, options, kind): a Keep succeeded, before refresh.
+  property var previewReady: null
+  property var layoutKept: null
 
   property var displayDraft: []
   property string draftMode: "extend"
@@ -251,6 +255,19 @@ Item {
       reportError(String(error.message || error))
       return "invalid"
     }
+  }
+
+  // A display setup's layout as the draft, then the normal preview, from idle only.
+  // A draft that does not start a preview is replaced by the compositor's state.
+  function previewSetupLayout(draft, options) {
+    if (operationState !== "idle" || !draftEditable) return "busy"
+    displayDraft = detached(draft)
+    draftMode = options && options.mode || "extend"
+    draftSingleTarget = options && options.singleTarget || ""
+    draftMirrorSource = options && options.mirrorSource || ""
+    var result = previewLayout()
+    if (result !== "started") syncDisplayDraft()
+    return result
   }
 
   function previewLayout() {
@@ -560,6 +577,8 @@ Item {
       root.previewObservedSignature = root.monitorSignature()
       previewCountdown.restart()
       if (root.panelWanted) retainPanel(undefined, Date.now() + 3000)
+      // Last: a setup switch may keep from here, after the countdown restarted.
+      if (root.previewReady) root.previewReady()
     })
   }
 
@@ -690,7 +709,11 @@ Item {
     }
   }
 
-  function keepPreview() {
+  // An automatic setup switch keeps with its own write kind, which never clears
+  // Omarchy's internal-disable flag: the setup was resolved with that output off.
+  function keepSetupPreview() { return keepPreview("setup") }
+
+  function keepPreview(kind) {
     if (operationState !== "previewing" || !pendingDisplayConfig) return "idle"
     if (previewBusy || migrationPending) return "busy"
     try {
@@ -700,7 +723,7 @@ Item {
       // Personal rules follow the Station block and retain final precedence.
       keepOptions = JSON.parse(JSON.stringify(previewApplied.options))
       previewCountdown.stop()
-      startKeepFiles(merged, pendingDisplayConfig.plain, "preview")
+      startKeepFiles(merged, pendingDisplayConfig.plain, kind === "setup" ? "setup" : "preview")
       return "started"
     } catch (error) {
       reportError(String(error.message || error))
@@ -772,7 +795,7 @@ Item {
       var wasParked = parkedToggleSource !== ""
       restoreParkedToggle(function() {
         if ((code === 3 || code === 4) && !wasParked) root.restoreAppliedLayout()
-        else if (failedKind !== "preview") {
+        else if (failedKind !== "preview" && failedKind !== "setup") {
           root.keepOptions = null
           root.setOperationState("idle")
           root.syncDisplayDraft()
@@ -783,6 +806,7 @@ Item {
     }
     var requestedDisplays = pendingDisplayConfig ? pendingDisplayConfig.displays : []
     var requestedOptions = keepOptions
+    var keptKind = layoutWriteKind
     settleParkedToggle(requestedDisplays, requestedOptions)
     publishDisplayOptions(keepOptions)
     pendingDisplayConfig = null
@@ -793,6 +817,7 @@ Item {
     reportError("")
     monitorsFile.reload()
     saveDisplayPreferences()
+    if (root.layoutKept) root.layoutKept(detached(requestedDisplays), detached(requestedOptions), keptKind)
     refresh(true, function() {
       setOperationState("idle")
       // The config-file watcher has applied the persisted rules. Replaying

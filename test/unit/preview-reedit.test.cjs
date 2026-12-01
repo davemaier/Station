@@ -128,7 +128,9 @@ test('a mode-only preview enables the new single output first without geometry r
 
 test('settling a preview still requires one, and unrelated work stays gated on idle', () => {
   assert.match(owner, /function revertPreview\(reason\) \{\n {4}if \(operationState !== "previewing"\)/);
-  assert.match(owner, /function keepPreview\(\) \{\n {4}if \(operationState !== "previewing"/);
+  assert.match(owner, /function keepPreview\((kind)?\) \{\n {4}if \(operationState !== "previewing"/);
+  // A display setup's automatic Keep takes the same guarded path.
+  assert.match(owner, /function keepSetupPreview\(\) \{ return keepPreview\("setup"\) \}/);
 });
 
 test('layout edits stay previewable while side controls require idle', () => {

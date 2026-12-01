@@ -77,6 +77,12 @@ the journal also restores window ownership, even if the watchdog already consume
 token. Clear the baseline only after Keep or completed recovery. The watchdog reloads
 current configuration, never a cached copy.
 
+`previewSetupLayout(draft, options)` replaces the draft from `idle` only and previews
+it; a draft that starts no preview is replaced by the compositor's state. The port
+`previewReady` fires once per applied preview, as the last statement of the token
+renewal callback, after the countdown restarts. It never fires on a failed or aborted
+apply. [Display setups](setups.md) keep an automatic switch from it.
+
 ## Evacuation
 
 **Never disable or mirror an output that owns an open keyboard-focused panel.** Its
@@ -128,6 +134,11 @@ Scale (1, 1.25, 1.6, 2, 3, 4), Resolution and Refresh use the same file transact
 directly from `idle`, with no preview, watchdog or countdown. Their selections keep an
 exact mode string.
 
+On success, `finishKeep` calls the port `layoutKept(displays, options, kind)`
+synchronously, before its refresh, while the state is still `applyingLayout`.
+`keepSetupPreview` keeps with write kind `setup`; its failure takes the preview Keep's
+reload path.
+
 ## Internal monitor Off flag
 
 Omarchy's `internal-monitor-disable.lua` is a shared control. Station observes it and
@@ -156,6 +167,9 @@ removing a loaded file triggers a watched reload.
 | Watchdog, or a restart that finds a preview token | Returned before the reload |
 
 A parked flag never replaces a flag written since.
+
+A `setup` Keep never clears the flag. Display setups resolve the flagged output off
+before the preview, so it is never parked either.
 
 ## Enabling outputs
 
