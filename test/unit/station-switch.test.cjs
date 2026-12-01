@@ -85,3 +85,18 @@ test('BTT and TTB arrows navigate existing stations and stop at the edges', () =
     }
   }
 });
+
+test('Super+Tab cycles existing stations from an empty screen and wraps', () => {
+  for (const [station, value, expected] of [[1, 'next', 2], [3, 'next', 1], [1, 'prev', 3]]) {
+    const { c, batches } = harness();
+    c.config = {};
+    c.monitors = [{ name: 'A', activeWorkspace: { id: station * 2 - 1 } },
+      { name: 'B', activeWorkspace: { id: station * 2 } }];
+    c.clients = [];
+    c.focusedMonitor = () => c.monitors[1];
+    c.refresh = (include, done) => done();
+    c.cycleStation = qmlFunction(source, 'cycleStation', c);
+    c.cycleStation(value);
+    assert.ok(batches[0].lua.endsWith(Hypr.focusWorkspace(expected * 2 - 1) + '; ' + Hypr.focusWorkspace(expected * 2)));
+  }
+});

@@ -9,11 +9,12 @@
 | Move window, no follow | `SUPER + SHIFT + ALT + 1…0` | Omarchy move silently |
 | Previous or next station, LTR/RTL | `CTRL + SUPER + Left/Right` | Omarchy grouped-window focus |
 | Previous or next station, TTB/BTT | `CTRL + SUPER + Up/Down` | None; personal conflicts require approval |
+| Next or previous station, wrapping | `SUPER + (SHIFT +) TAB` | Omarchy next or previous workspace |
 | Move across outputs and stations | `SUPER + SHIFT + CTRL + arrows` | Omarchy move window to monitor |
 | (unbind only) | `SUPER + SHIFT + ALT + arrows` | Omarchy move workspace to monitor, which renumbers the workspace and breaks the map. A personal bind on the combo stays. |
 
 IPC targets the service-owned handler: `omarchy-shell yakumy.station <method> <arg>`.
-Its methods are `switchStation`, `sendToStation`, `sendSilent`, `goDirection`,
+Its methods are `switchStation`, `sendToStation`, `sendSilent`, `goDirection`, `cycleStation`,
 `shiftWindow`, `togglePanel`, `previewLayout`, `setDisplayEnabled`, `keepPreview`,
 `revertPreview`, `setMode`, `setDirection`, `approveBinding` and `status`. All arguments
 are validated strings. The `shell call` form reaches only loaded panels, so do not use

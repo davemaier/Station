@@ -869,6 +869,7 @@ Item {
     function sendToStation(value: string): string { return stations.sendToStation(value) }
     function sendSilent(value: string): string { return stations.sendSilent(value) }
     function goDirection(value: string): string { return stations.goDirection(value) }
+    function cycleStation(value: string): string { return stations.cycleStation(value) }
     function shiftWindow(value: string): string { return stations.shiftWindow(value) }
     function togglePanel(): string { return root.togglePanel() }
     function previewLayout(): string { return root.previewLayout() }

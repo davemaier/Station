@@ -51,8 +51,8 @@ test('Omarchy 4.5.0 move-to-monitor defaults are replaced, not reported as confl
 
 test('M1 bind table contains all actions and only approved defaults replace', () => {
   const definitions = B.definitions();
-  assert.equal(definitions.length, 38);
-  assert.equal(definitions.filter(value => value.replacement).length, 36);
+  assert.equal(definitions.length, 40);
+  assert.equal(definitions.filter(value => value.replacement).length, 38);
   assert.ok(definitions.some(value => value.combo === 'SUPER + CTRL + LEFT' && value.replacement));
   const lua = B.applyLua(definitions.slice(0, 1), []);
   assert.match(lua, /hl\.unbind\("SUPER \+ code:10"\)/);

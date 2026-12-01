@@ -260,6 +260,24 @@ Item {
     return "started"
   }
 
+  // Super+Tab: like goDirection, but wraps and ignores the arrow axis.
+  function cycleStation(value) {
+    var delta = ({ next: 1, prev: -1 })[String(value || "").toLowerCase()]
+    if (!delta) return "invalid"
+    if (!readyForWindows()) return "busy"
+    refresh(true, function() {
+      if (!readyForWindows()) return
+      var focused = focusedMonitor()
+      var station = focused ? Grid.station(Number(focused.activeWorkspace.id), workspaceMap) : currentStation
+      var output = focused && workspaceMap.outputs.indexOf(focused.name) !== -1 ? focused.name : workspaceMap.outputs[0]
+      var existing = Grid.existing(clients, monitors, Grid.stationCount(config.stationCount), workspaceMap, output)
+      var target = Model.nextExisting(station || currentStation, delta, existing)
+      if (target === null && existing.length) target = delta > 0 ? Math.min.apply(null, existing) : Math.max.apply(null, existing)
+      if (target !== null) showStation(target, output)
+    })
+    return "started"
+  }
+
   function shiftWindow(direction) {
     direction = String(direction || "").toLowerCase()
     if (["left", "right", "up", "down"].indexOf(direction) === -1) return "invalid"
