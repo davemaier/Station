@@ -194,7 +194,7 @@ test('explicit close clears intent even while the proxy still shows a transfer w
   };
   const context = {
     isAvailable: () => true, service: stale, opened: true, intentPending: false,
-    monitorTransferClosing: false, popoutSwitchClosing: false,
+    monitorTransferClosing: false, popoutSwitchClosing: false, openDeferred: false, openWaiting: false,
     currentScreenName: () => 'DP-1', reopenTimer: { stop() {} }, controller: {},
   };
   context.flushIntent = qmlFunction(session, 'flushIntent', context);

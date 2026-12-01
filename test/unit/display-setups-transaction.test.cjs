@@ -465,3 +465,36 @@ test('setups cross the bar bridge as detached data and three actions', () => {
   for (const [name, args] of [['applySetup', 'id'], ['renameSetup', 'id, name'], ['deleteSetup', 'id']])
     assert.ok(proxySource.includes(`function ${name}(${args}) { return call("${name}", [${args}]) }`), name);
 });
+
+// The panel: wiring the rendered harness (test/qml/settings-setups.py) cannot see.
+const stationPanel = readFileSync(join(__dirname, '../../lib/panel/StationPanel.qml'), 'utf8');
+const settingsTab = readFileSync(join(__dirname, '../../lib/panel/SettingsTab.qml'), 'utf8');
+const panelSession = readFileSync(join(__dirname, '../../lib/panel/PanelSession.qml'), 'utf8');
+
+test('the rename field blocks the key catcher and hands focus back when it closes', () => {
+  assert.match(stationPanel, /Ui\.PanelKeyCatcher \{\n {6}id: keyCatcher\n[\s\S]*?blocked: settingsTab\.nameEditorFocused\n/);
+  assert.match(stationPanel, /PanelUi\.SettingsTab \{ id: settingsTab;[^\n]*onNameEditorClosed: keyCatcher\.forceActiveFocus\(\) \}/);
+  assert.match(settingsTab, /readonly property bool nameEditorFocused: editingSetupId !== ""/);
+});
+
+test('the rename editor maps keys itself, with no paste and no native text input', () => {
+  const editor = settingsTab.slice(settingsTab.indexOf('id: setupNameEditor'), settingsTab.indexOf('id: setupActions'));
+  assert.match(editor, /Qt\.Key_Return \|\| event\.key === Qt\.Key_Enter\) \{ accept\(\); return \}/);
+  assert.match(editor, /Qt\.Key_Escape\) \{ settingsTab\.cancelRename\(\); return \}/);
+  assert.match(editor, /Qt\.Key_Backspace\) \{ erase\(!!\(event\.modifiers & Qt\.ControlModifier\)\); return \}/);
+  assert.match(editor, /if \(event\.modifiers & \(Qt\.ControlModifier \| Qt\.AltModifier \| Qt\.MetaModifier\)\) return\n {10}insert\(event\.text\)/);
+  assert.match(editor, /onActiveFocusChanged: if \(!activeFocus && setupRow\.editing\) settingsTab\.cancelRename\(\)/);
+});
+
+test('row actions end in the tab, which outlives the rebuilt rows', () => {
+  for (const handler of ['settingsTab.applySetup(setupRow.setupId)', 'settingsTab.beginRename(setupRow.setupId)',
+    'settingsTab.askDelete(setupRow.setupId)', 'settingsTab.confirmDelete(setupRow.setupId)',
+    'settingsTab.commitRename(setupRow.setupId, value)'])
+    assert.ok(settingsTab.includes(handler), handler);
+});
+
+test('an open waits for a preview that runs without the panel', () => {
+  assert.match(panelSession, /if \(opened && isAvailable\(\) && service\.previewBusy && !service\.panelWanted\) \{/);
+  assert.match(panelSession, /\} else if \(openDeferred\) \{\n[^\n]*\n {6}openDeferred = false\n/);
+  assert.match(panelSession, /if \(root\.openWaiting && root\.isAvailable\(\) && !root\.service\.previewBusy\) \{\n {8}root\.openWaiting = false\n {8}root\.requestPanelBack\(\)/);
+});

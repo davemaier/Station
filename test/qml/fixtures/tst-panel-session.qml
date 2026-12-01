@@ -163,6 +163,27 @@ Item {
         compare(root.view.barFacade.barSize, 48)
       }
     }
+    function test_openWaitsForAPreviewWithoutThePanel() {
+      // An automatic display setup switch applies with the panel closed; an output may
+      // still leave. A click now records the intent and the panel comes back after it.
+      persistent.previewBusy = true
+      root.view.opened = true
+      verify(!root.view.opened); compare(count("hide"), 1)
+      verify(persistent.panelWanted); compare(persistent.panelScreenName, "A")
+      wait(50)
+      verify(persistent.panelWanted, "the deferral's own hide publishes no dismissal")
+      compare(count("show"), 0)
+      persistent.previewBusy = false
+      tryVerify(function() { return root.view.opened })
+      compare(count("show"), 1)
+    }
+    function test_openDuringAPreviewThatHasThePanelIsUnchanged() {
+      persistent.panelWanted = true; persistent.previewBusy = true
+      root.view.opened = true
+      verify(root.view.opened); compare(count("hide"), 0)
+      persistent.previewBusy = false
+      wait(50); compare(count("show"), 0)
+    }
     function test_survivorWaitsForPreviewAndOldCopy() {
       persistent.panelWanted = true; persistent.previewBusy = true
       verify(!root.view.tryRestorePanel())

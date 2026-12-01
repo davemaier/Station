@@ -127,3 +127,25 @@ The panel reaches setups through `setupStatus` and the actions `applySetup(id)`,
 `renameSetup(id, name)` and `deleteSetup(id)`, the same on the direct service and on
 the bar bridge (`ServiceContract.js`, `BarServiceProxy.qml`). The setups themselves and
 `autoSwitchSetups` arrive with `config`; the toggle is changed with `setSetting`.
+
+## Interface
+
+Settings holds the group: a dim `Display setups` caption, the toggle **Switch display
+setups automatically**, then one hairline row per setup, most recently used first. A
+row shows the name (`current` beside the connected set's setup) and three icon
+actions (`Ui.PanelActionButton`): Apply, Rename and Delete. Delete asks in the row
+(`Delete?`, confirm, cancel); nothing is filled, so Keep stays the only filled action.
+A refusal shows `setupStatus.message` in `Color.urgent`; an empty list shows a hint.
+
+Rename opens a field drawn like `Ui.TextField`, but it is no text input: keys arrive as
+events (printable characters up to 40, Backspace, Ctrl+Backspace for a word, Enter,
+Escape), with no paste, because Qt's text inputs read the clipboard even while hidden
+([finding](../platform-findings.md#known-traps-consolidated)). While it is open,
+`nameEditorFocused` blocks the panel's key catcher; closing it returns focus there.
+Every row action ends in a `SettingsTab` function, because the rows are rebuilt when
+the list changes.
+
+`PanelSession` defers an open while a preview runs without the panel, as an automatic
+switch does: it records the intent and hides the surface, without a dismissal, and
+`requestPanelBack` brings the panel back once `previewBusy` ends. The Displays tab does
+not change.

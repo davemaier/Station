@@ -193,6 +193,10 @@ Ui.Panel {
     readonly property var displayWidgetEnabled: root.service ? root.service.displayWidgetEnabled : null
     function setSetting(name, value) { return root.service ? root.service.setSetting(name, value) : undefined }
     readonly property var workspaceWidgetEnabled: root.service ? root.service.workspaceWidgetEnabled : null
+    readonly property var setupStatus: root.service ? root.service.setupStatus : ({ currentId: "", message: "" })
+    function applySetup(id) { return root.service ? root.service.applySetup(id) : undefined }
+    function renameSetup(id, name) { return root.service ? root.service.renameSetup(id, name) : undefined }
+    function deleteSetup(id) { return root.service ? root.service.deleteSetup(id) : undefined }
   }
 
   Displays.DisplayControls {
@@ -390,6 +394,8 @@ Ui.Panel {
     Ui.PanelKeyCatcher {
       id: keyCatcher
       anchors.fill: parent
+      // A setup's inline rename field takes every key while it is open.
+      blocked: settingsTab.nameEditorFocused
       onCloseRequested: root.close()
       onMoveRequested: function(dx, dy) {
         if (dy && tabScroll.contentItem) {
@@ -480,7 +486,7 @@ Ui.Panel {
             ColorUi.ColorMatchTab { visible: root.selectedTab === Tabs.index("color"); width: parent.width; narrow: root.portraitPanel; tokens: panelTokens; service: root.service ? colorTabPort : null; selectedDisplay: root.selectedDisplay; bar: root.bar; selectDisplay: function(name) { root.selectDisplay(name) } }
             WallpaperUi.WallpaperTab { id: wallpaperTab; visible: root.selectedTab === Tabs.index("wallpaper"); width: parent.width; narrow: root.portraitPanel; tokens: panelTokens; dismiss: function() { root.close() }; controller: root.service ? root.service.wallpaper : null }
             Keys.KeybindingsTab { active: root.opened && visible; visible: root.selectedTab === Tabs.index("keybindings"); width: parent.width; narrow: root.portraitPanel; tokens: panelTokens; service: root.service ? keybindingsTabPort : null }
-            PanelUi.SettingsTab { visible: root.selectedTab === Tabs.index("settings"); width: parent.width; narrow: root.portraitPanel; tokens: panelTokens; service: root.service ? settingsTabPort : null; pluginVersion: root.pluginVersion }
+            PanelUi.SettingsTab { id: settingsTab; visible: root.selectedTab === Tabs.index("settings"); width: parent.width; narrow: root.portraitPanel; tokens: panelTokens; service: root.service ? settingsTabPort : null; pluginVersion: root.pluginVersion; onNameEditorClosed: keyCatcher.forceActiveFocus() }
           }
         }
         PanelUi.PreviewStrip {

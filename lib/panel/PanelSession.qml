@@ -23,6 +23,12 @@ Item {
   property string monitorTransferScreen: ""
   property int handledEvacuationSerial: 0
   property bool popoutSwitchClosing: false
+  // An open while a preview applies without the panel (an automatic display setup
+  // switch) waits for it: an output may still leave, which must not take a focused
+  // panel with it. openDeferred marks the deferral's own hide; openWaiting brings
+  // the panel back once the preview settles, as a rebuilt widget comes back.
+  property bool openDeferred: false
+  property bool openWaiting: false
   required property var hideSurface
   required property var showSurface
   required property var syncBridge
@@ -199,11 +205,22 @@ Item {
   }
 
   onOpenedChanged: {
+    if (opened && isAvailable() && service.previewBusy && !service.panelWanted) {
+      openDeferred = true
+      openWaiting = true
+      if (currentScreenName()) service.setPanelScreenName(currentScreenName())
+      service.setPanelWanted(true)
+      hideSurface()
+      return
+    }
     if (opened) {
       retainCurrentPanelScreen()
       refreshControls()
       intentPending = true
       flushIntent()
+    } else if (openDeferred) {
+      // The deferral's own hide: the intent stays, nothing is dismissed.
+      openDeferred = false
     } else if (monitorTransferClosing) {
       // The explicit acknowledgment timer owns this close. Do not publish a
       // dismissal or let another widget reopen until the monitor rule lands.
@@ -288,7 +305,13 @@ Item {
     function onPanelTransferUntilChanged() { root.requestPanelBack() }
     function onPanelWantedChanged() { root.requestPanelBack() }
     function onPanelEvacuationSerialChanged() { root.handlePanelEvacuation() }
-    function onPreviewBusyChanged() { root.finishPeerRelease() }
+    function onPreviewBusyChanged() {
+      root.finishPeerRelease()
+      if (root.openWaiting && root.isAvailable() && !root.service.previewBusy) {
+        root.openWaiting = false
+        root.requestPanelBack()
+      }
+    }
   }
   Connections {
     target: Quickshell

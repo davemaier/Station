@@ -71,7 +71,8 @@ This page records how Hyprland, Omarchy and Quickshell actually behave, so nobod
   Sources: qtdeclarative `src/quick/items/qquicktextinput.cpp` and qtbase
   `src/plugins/platforms/wayland/qwaylanddataoffer.cpp`, tag `v6.12.0`.
   Hiding a native editor or limiting accepted text length does not bound that
-  transfer. Station now uses `BindingKeyPicker.qml` without editable inputs.
+  transfer. Station now uses `BindingKeyPicker.qml` without editable inputs,
+  and the setup name editor in Settings takes key events the same way.
   The local test stack is Qt 6.11.2; no hostile provider experiment has been
   performed against the reviewer's Arch Qt 6.12.0 package.
 
