@@ -48,3 +48,29 @@ stripped of control characters and capped at 40 characters.
 - None exists and `sourceId` names a setup with a user name: the new setup is named
   `<name> copy`, then `copy 2`, `copy 3`. The source never changes.
 - Otherwise the new setup gets the next `id` and a generated name.
+
+## Resolving a setup
+
+Both resolvers return `{ draft, options }` in the shape of Station's display draft, or
+null. Every entry needs a lane from 1 to 4. A saved mode is used when the monitor still
+offers it, else the same resolution at the nearest refresh, else the mode that runs
+now; the saved scale stays only with its resolution. Bit depth carries over only to the
+identical monitor. An Extend layout that would overlap is packed left to right,
+top-aligned, in whole logical pixels. A layout without an enabled output is null.
+
+- `Setups.toLayout(setup, monitors, lanes, offOutput)` needs exactly the setup's set.
+  Each output goes to the port its monitor uses now. `offOutput`, the output named by
+  Omarchy's internal-disable flag, is resolved off; a Single target or Mirror source on
+  it moves to the leftmost enabled output.
+- `Setups.mapLayout(setup, monitors, lanes)` applies a setup to other monitors. It pairs
+  saved outputs with connected monitors by identical identity, then internal panel with
+  internal panel, then the same `model`, then the rest by saved position (x, then y)
+  against lane order. Unpaired saved outputs are dropped. An unpaired monitor keeps its
+  current mode and goes right of the layout, top-aligned; it is enabled in Extend and
+  Mirror and off in Single. A role without a partner falls to the internal panel, else
+  the leftmost enabled output.
+
+`Setups.differs(draft, options, monitors)` tells whether the runtime differs from a
+layout. It compares every output's enabled state and mirror source, and mode (refresh
+within 0.5 Hz), position, scale and rotation only for enabled outputs that are not
+mirror sinks: Hyprland reports no geometry of their own for those.

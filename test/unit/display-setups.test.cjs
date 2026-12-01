@@ -202,3 +202,183 @@ test('normalize drops malformed setups, keeps the newest per set and caps the li
   const unnumbered = Setups.normalize([Object.assign({}, good, { id: 'x' })]);
   assert.equal(unnumbered[0].id, '1');
 });
+
+// Resolution onto the current ports.
+const deskLanes = { 'eDP-1': 1, 'DP-2': 2, 'HDMI-A-1': 3 };
+const pick = (draft, name) => draft.find(d => d.name === name);
+
+test('a setup resolves onto the current ports with the fields of the Station draft', () => {
+  const layout = Setups.toLayout(desk(), deskMonitors(), deskLanes, '');
+  assert.deepEqual(layout.options, { mode: 'extend', singleTarget: '', mirrorSource: '',
+    enabled: ['eDP-1', 'HDMI-A-1', 'DP-2'] });
+  const lgEntry = pick(layout.draft, 'DP-2');
+  assert.deepEqual(Object.keys(lgEntry).sort(), ['availableModes', 'bitdepth', 'description', 'enabled', 'height',
+    'lane', 'mode', 'name', 'refreshRate', 'scale', 'transform', 'width', 'x', 'y']);
+  assert.equal(lgEntry.mode, '3840x2160@60.00Hz');
+  assert.equal(lgEntry.x, 5470);
+  assert.equal(lgEntry.scale, 1.25);
+  assert.equal(lgEntry.bitdepth, 10);
+  assert.equal(lgEntry.lane, 2);
+  assert.equal(pick(layout.draft, 'eDP-1').mode, '1920x1080@60.01Hz');
+});
+
+test('a setup follows its monitors to other ports', () => {
+  const presentationMonitors = [laptop(), benq('HDMI-A-1'), beamer('DP-2')];
+  const presentation = Setups.fromLayout([
+    { name: 'eDP-1', mode: '1920x1080@60.01Hz', x: 3050, y: 864, scale: 1, transform: 0, enabled: true, lane: 1 },
+    { name: 'HDMI-A-1', mode: '3840x2160@60.00Hz', x: 4992, y: 0, scale: 1.25, transform: 0, enabled: true, lane: 3 },
+    { name: 'DP-2', mode: '1920x1080@60.00Hz', x: 3072, y: -216, scale: 1, transform: 0, enabled: true, lane: 2 },
+  ], extend(['eDP-1', 'HDMI-A-1', 'DP-2']), presentationMonitors, 1);
+  // The beamer now hangs on HDMI-A-1 and the BenQ on DP-2.
+  const swapped = [laptop(), beamer('HDMI-A-1'), benq('DP-2')];
+  const layout = Setups.toLayout(presentation, swapped, { 'eDP-1': 1, 'HDMI-A-1': 2, 'DP-2': 3 }, '');
+  assert.deepEqual([pick(layout.draft, 'HDMI-A-1').x, pick(layout.draft, 'HDMI-A-1').y], [3072, -216]);
+  assert.equal(pick(layout.draft, 'HDMI-A-1').mode, '1920x1080@60.00Hz');
+  assert.deepEqual([pick(layout.draft, 'DP-2').x, pick(layout.draft, 'DP-2').scale], [4992, 1.25]);
+  assert.equal(pick(layout.draft, 'HDMI-A-1').lane, 2);
+});
+
+test('a setup does not resolve onto another set or an unmanaged monitor', () => {
+  assert.equal(Setups.toLayout(desk(), [laptop(), benq()], deskLanes, ''), null);
+  assert.equal(Setups.toLayout(desk(), deskMonitors(), { 'eDP-1': 1, 'DP-2': 2 }, ''), null);
+  assert.equal(Setups.toLayout(null, deskMonitors(), deskLanes, ''), null);
+});
+
+test('a missing mode falls back to the same resolution, then to the current mode', () => {
+  const setup = desk();
+  setup.outputs['BNQ BenQ EL2870U V8J01116SL0'].mode = '3840x2160@59.94Hz';
+  setup.outputs['LG Electronics LG HDR 4K 0x00040421'].mode = '2560x1440@60.00Hz';
+  setup.outputs['LG Electronics LG HDR 4K 0x00040421'].scale = 1.6;
+  const monitors = [laptop({ x: 8542, y: 2080 }), benq('HDMI-A-1', { x: 2398, y: 1080 }),
+    lg('DP-2', { x: 5470, y: 1080, scale: 1.5 })];
+  const layout = Setups.toLayout(setup, monitors, deskLanes, '');
+  assert.equal(pick(layout.draft, 'HDMI-A-1').mode, '3840x2160@60.00Hz');
+  assert.equal(pick(layout.draft, 'HDMI-A-1').scale, 1.25, 'the resolution is kept, so the scale is too');
+  assert.equal(pick(layout.draft, 'DP-2').mode, '3840x2160@60.00Hz');
+  assert.equal(pick(layout.draft, 'DP-2').scale, 1.5, 'another resolution takes the current scale');
+});
+
+test("Omarchy's internal-disable flag turns the flagged output off and moves its roles", () => {
+  const extendLayout = Setups.toLayout(desk(), deskMonitors(), deskLanes, 'eDP-1');
+  assert.equal(pick(extendLayout.draft, 'eDP-1').enabled, false);
+  assert.deepEqual(extendLayout.options.enabled, ['HDMI-A-1', 'DP-2']);
+  const mirror = Object.assign(desk(), { mode: 'mirror', mirrorSource: 'Lenovo Group Limited 0x40A9' });
+  assert.equal(Setups.toLayout(mirror, deskMonitors(), deskLanes, 'eDP-1').options.mirrorSource, 'HDMI-A-1',
+    'the leftmost enabled output takes the role');
+  const single = Object.assign(desk(), { mode: 'single', singleTarget: 'Lenovo Group Limited 0x40A9' });
+  assert.equal(Setups.toLayout(single, deskMonitors(), deskLanes, 'eDP-1').options.singleTarget, 'HDMI-A-1');
+  const alone = Setups.fromLayout([{ name: 'eDP-1', mode: '1920x1080@60.01Hz', x: 0, y: 0, scale: 1, transform: 0,
+    enabled: true, lane: 1 }], extend(['eDP-1']), [laptop()], 1);
+  assert.equal(Setups.toLayout(alone, [laptop()], { 'eDP-1': 1 }, 'eDP-1'), null, 'never zero outputs');
+});
+
+test('an Extend layout that would overlap is packed left to right', () => {
+  const setup = desk();
+  // The LG falls back to a 4K mode at its current scale 1, wider than the saved 1080p.
+  setup.outputs['LG Electronics LG HDR 4K 0x00040421'] = Object.assign({},
+    setup.outputs['LG Electronics LG HDR 4K 0x00040421'], { mode: '1920x1080@75.00Hz', x: 5470, y: 1080, scale: 1 });
+  const monitors = [laptop({ x: 8542, y: 2080 }), benq('HDMI-A-1'),
+    lg('DP-2', { availableModes: ['3840x2160@60.00Hz'], scale: 1 })];
+  setup.outputs['Lenovo Group Limited 0x40A9'].x = 7000;
+  const layout = Setups.toLayout(setup, monitors, deskLanes, '');
+  const rects = layout.draft.map(d => Object.assign({ x: d.x, y: d.y }, Model.logicalSize(d)));
+  assert.equal(Model.layoutOverlaps(layout.draft).length, 0);
+  assert.deepEqual(layout.draft.slice().sort((a, b) => a.x - b.x).map(d => d.name), ['HDMI-A-1', 'DP-2', 'eDP-1']);
+  assert.ok(rects.every(r => Number.isInteger(r.x) && Number.isInteger(r.y)));
+});
+
+// Applying a setup to other monitors.
+const epson = (name = 'HDMI-A-1') => monitor(name, { description: 'EPS Epson EB 123', make: 'EPS', model: 'Epson EB',
+  serial: '123', availableModes: ['1920x1200@60.00Hz', '1920x1080@60.00Hz'] });
+const presentation = () => Setups.fromLayout([
+  { name: 'eDP-1', mode: '1920x1080@60.01Hz', x: 3050, y: 864, scale: 1, transform: 0, enabled: true, lane: 1 },
+  { name: 'HDMI-A-1', mode: '3840x2160@60.00Hz', x: 4992, y: 0, scale: 1.25, transform: 0, enabled: true, lane: 3 },
+  { name: 'DP-2', mode: '1920x1080@60.00Hz', x: 3072, y: -216, scale: 1, transform: 0, enabled: true, lane: 2,
+    bitdepth: 10 },
+], extend(['eDP-1', 'HDMI-A-1', 'DP-2']), [laptop(), benq('HDMI-A-1'), beamer('DP-2')], 1);
+
+test('mapLayout pairs the same monitor first, then the internal panel, then the same model', () => {
+  const layout = Setups.mapLayout(presentation(), [laptop(), beamer('HDMI-A-1')], { 'eDP-1': 1, 'HDMI-A-1': 2 });
+  assert.deepEqual([pick(layout.draft, 'eDP-1').x, pick(layout.draft, 'eDP-1').y], [3050, 864]);
+  assert.deepEqual([pick(layout.draft, 'HDMI-A-1').x, pick(layout.draft, 'HDMI-A-1').y], [3072, -216]);
+  assert.equal(pick(layout.draft, 'HDMI-A-1').bitdepth, 10, 'the identical monitor keeps its bit depth');
+  const otherLaptop = monitor('eDP-1', { description: 'BOE 0x0BCA', make: 'BOE', model: '0x0BCA' });
+  const sameModel = beamer('DP-1', { serial: 'S1', description: 'UNK Univ_HDMI_PCM S1' });
+  assert.notEqual(Setups.identities([sameModel])[0], 'UNK Univ_HDMI_PCM');
+  const viaModel = Setups.mapLayout(presentation(), [otherLaptop, sameModel], { 'eDP-1': 1, 'DP-1': 2 });
+  assert.deepEqual([pick(viaModel.draft, 'eDP-1').x, pick(viaModel.draft, 'DP-1').x], [3050, 3072]);
+});
+
+test('mapLayout pairs the rest by saved position and lane, and drops saved outputs without a partner', () => {
+  const layout = Setups.mapLayout(presentation(), [laptop(), epson('HDMI-A-1')], { 'eDP-1': 1, 'HDMI-A-1': 2 });
+  assert.equal(layout.draft.length, 2);
+  const beamerSpot = pick(layout.draft, 'HDMI-A-1');
+  assert.deepEqual([beamerSpot.x, beamerSpot.y, beamerSpot.mode], [3072, -216, '1920x1080@60.00Hz'],
+    'the leftmost saved output (the beamer) goes to the first remaining monitor');
+  assert.equal(beamerSpot.bitdepth, 8, 'bit depth carries over only for the identical monitor');
+  assert.deepEqual(layout.options.enabled, ['eDP-1', 'HDMI-A-1']);
+});
+
+test('mapLayout places monitors without a partner right of the layout', () => {
+  const twoSaved = Setups.fromLayout([
+    { name: 'eDP-1', mode: '1920x1080@60.01Hz', x: 0, y: 0, scale: 1, transform: 0, enabled: true, lane: 1 },
+    { name: 'DP-2', mode: '1920x1080@60.00Hz', x: 1920, y: 0, scale: 1, transform: 0, enabled: true, lane: 2 },
+  ], extend(['eDP-1', 'DP-2']), [laptop(), beamer('DP-2')], 1);
+  const monitors = [laptop(), beamer('DP-2'), epson('HDMI-A-1')];
+  const layout = Setups.mapLayout(twoSaved, monitors, { 'eDP-1': 1, 'DP-2': 2, 'HDMI-A-1': 3 });
+  const extra = pick(layout.draft, 'HDMI-A-1');
+  assert.deepEqual([extra.x, extra.y, extra.enabled, extra.mode], [3840, 0, true, '1920x1080@60.00Hz']);
+  const single = Setups.mapLayout(Object.assign({}, twoSaved, { mode: 'single', singleTarget: 'UNK Univ_HDMI_PCM' }),
+    monitors, { 'eDP-1': 1, 'DP-2': 2, 'HDMI-A-1': 3 });
+  assert.equal(pick(single.draft, 'HDMI-A-1').enabled, false);
+  assert.equal(single.options.singleTarget, 'DP-2');
+});
+
+test('mapLayout gives a role without a partner to the internal panel', () => {
+  const mirrored = Object.assign(presentation(), { mode: 'mirror', mirrorSource: 'BNQ BenQ EL2870U V8J01116SL0' });
+  const layout = Setups.mapLayout(mirrored, [beamer('HDMI-A-1'), laptop()], { 'eDP-1': 1, 'HDMI-A-1': 2 });
+  assert.equal(layout.options.mirrorSource, 'eDP-1');
+});
+
+// Is the runtime already in this layout?
+const runtimeOf = (layout, monitors) => monitors.map((m, id) => {
+  const d = pick(layout.draft, m.name);
+  const mode = Setups.parseMode(d.mode);
+  return Object.assign({}, m, { id, x: d.x, y: d.y, scale: d.scale, transform: d.transform, width: mode.width,
+    height: mode.height, refreshRate: mode.refresh, disabled: !d.enabled, mirrorOf: 'none' });
+});
+
+test('differs is false when the runtime already matches the layout', () => {
+  const layout = Setups.toLayout(desk(), deskMonitors(), deskLanes, '');
+  const runtime = runtimeOf(layout, deskMonitors());
+  runtime[0].refreshRate = 60.0099;
+  assert.equal(Setups.differs(layout.draft, layout.options, runtime), false);
+});
+
+test('differs sees state, mirror and geometry changes of active outputs', () => {
+  const layout = Setups.toLayout(desk(), deskMonitors(), deskLanes, '');
+  const moved = runtimeOf(layout, deskMonitors());
+  moved[1].x += 10;
+  assert.equal(Setups.differs(layout.draft, layout.options, moved), true);
+  const off = runtimeOf(layout, deskMonitors());
+  off[0].disabled = true;
+  assert.equal(Setups.differs(layout.draft, layout.options, off), true);
+  const scaled = runtimeOf(layout, deskMonitors());
+  scaled[2].scale = 1.5;
+  assert.equal(Setups.differs(layout.draft, layout.options, scaled), true);
+  const mirroring = runtimeOf(layout, deskMonitors());
+  mirroring[2].mirrorOf = '0';
+  assert.equal(Setups.differs(layout.draft, layout.options, mirroring), true);
+});
+
+test('differs ignores the geometry Hyprland reports for disabled outputs and mirror sinks', () => {
+  const flagged = Setups.toLayout(desk(), deskMonitors(), deskLanes, 'eDP-1');
+  const runtime = runtimeOf(flagged, deskMonitors());
+  runtime[0].x = 0; runtime[0].scale = 2;
+  assert.equal(Setups.differs(flagged.draft, flagged.options, runtime), false);
+  const mirror = Setups.toLayout(Object.assign(desk(), { mode: 'mirror', mirrorSource: 'Lenovo Group Limited 0x40A9' }),
+    deskMonitors(), deskLanes, '');
+  const mirrored = runtimeOf(mirror, deskMonitors()).map(m => m.name === 'eDP-1' ? m
+    : Object.assign(m, { mirrorOf: '0', x: 8542, y: 2080, scale: 1 }));
+  assert.equal(Setups.differs(mirror.draft, mirror.options, mirrored), false);
+});
