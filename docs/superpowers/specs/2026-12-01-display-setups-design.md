@@ -75,8 +75,9 @@ string; notifications use argv `["notify-send", "--", "Station", text]`.
   token-renewal success callback in `finishPreviewApply`, where `previewBusy` and
   `migrationPending` are false. It is that callback's last statement, after
   `previewCountdown.restart()`. `keepSetupPreview()` is `keepPreview` with write kind
-  `setup`, which never parks or clears Omarchy's internal-disable flag (see
-  [Automatic switching](#automatic-switching)); `finishKeep` treats its failure like a
+  `setup`, which never clears Omarchy's internal-disable flag; resolving the flagged
+  output off keeps `stagePreviewApply` from parking it (see
+  [Automatic switching](#automatic-switching)). `finishKeep` treats its failure like a
   preview failure. `finishKeep` calls the port `layoutKept(displays, options)`
   synchronously in its success branch, before `refresh`.
 - **Service**: instantiates the controller and forwards state, `panelWanted`, removal
@@ -114,16 +115,17 @@ or applying, and its own transactions cause events.
    `lastDecidedSet` (an unplug and replug within 1.5 s decides nothing): store the set
    as `lastDecidedSet`. With more than four monitors or no setup for it, stop. Resolve
    it with `toLayout`. Omarchy's internal-disable flag wins: when a recognized flag is
-   present, the flagged output is resolved off and roles on it fall back as in
-   `mapLayout`; if no enabled output remains, stop. If `differs` is false, stop.
+   present, the flagged output is resolved off and roles on it fall back to the
+   leftmost enabled output; if none remains, stop. If `differs` is false, stop.
 3. Apply through the preview path: `previewSetupLayout`, then, when `previewReady`
    arrives during this switch and the panel is not wanted, `keepSetupPreview` through
    `Qt.callLater`. This keeps survivor enabling and focus, window migration,
    evacuation, expected events and the watchdog, which covers the switch until Keep.
    The 12-second confirmation is skipped. With the panel wanted at `previewReady`, the
-   switch ends silently and the countdown that just started runs as usual. Opening the
-   panel while an automatic preview is busy waits until `previewBusy` is false, as
-   `tryRestorePanel` does.
+   switch ends silently and the countdown that just started runs as usual.
+   `PanelSession.qml` defers opening the panel while `previewBusy` is true, as
+   `tryRestorePanel` does; a manual preview starts with the panel open, so it is
+   unaffected.
 4. Success (`layoutKept`): notify `Switched to <name>`. A return to `idle` without it:
    notify `Could not switch to <name>. The previous layout is still active.`
 
