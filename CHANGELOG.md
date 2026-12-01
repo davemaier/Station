@@ -1,3 +1,18 @@
+# 4.5.3-setups.1: Display setups
+
+A fork of 4.5.3. It adds `displaySetups` and `autoSwitchSetups` to `config.json` and
+`lastDecidedSet` to `state.json`; every other saved setting stays as it is.
+
+- Remember one layout per set of connected monitors, known by make, model and serial
+  instead of the port, so a beamer on the LG's port no longer hands its settings to the
+  LG.
+- Switch to the remembered layout when that set is connected again, through the guarded
+  preview with an automatic Keep. With the panel open, the usual countdown decides.
+- Apply a setup by hand to other monitors, such as a beamer in another room. Keep saves
+  a copy for those monitors and leaves the original alone.
+- List, rename, delete and apply setups in Settings, and turn automatic switching off
+  there.
+
 # 4.5.3 — Ready for Omarchy's newest bar
 
 Saved settings stay as they are.

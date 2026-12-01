@@ -86,6 +86,14 @@ and refresh rate. Text size changes text across Omarchy.
 Layout changes open a 12-second **Keep / Revert** preview, so a wrong layout puts
 itself back.
 
+### Display setups
+
+Station remembers the layout you keep for each set of connected monitors, recognizing
+each monitor by make, model and serial rather than the port it uses. Connect that set
+again, at the desk or with the beamer on any port, and Station switches back to it. In
+**Settings**, apply a setup to other monitors (another room's beamer, say) and press
+**Keep** to save it as a copy, or rename, delete and turn off automatic switching.
+
 ---
 
 ## Station & Workspaces
