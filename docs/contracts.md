@@ -18,7 +18,7 @@ behavior. If the code disagrees, one of them has a bug, so find out which. The
 | [Keybindings](contracts/keybindings.md) | Default combos, IPC methods, conflict sources and statuses, unbind rules, the key picker. | 900 |
 | [Stock widgets, restart and removal](contracts/lifecycle.md) | Hiding and restoring Omarchy's own widgets (leases), what a restart keeps, what removal cleans up. | 800 |
 | [Panel](contracts/panel.md) | Frame size, styles, tabs, keys, the Workspaces tab, dropdown scroll hints, text size, brightness, reopening after a bar rebuild. | 2000 |
-| [Display setups](contracts/setups.md) | Display setups: monitor identity and sets, one remembered layout per set, automatic switching, applying a setup to other monitors. | 1200 |
+| [Display setups](contracts/setups.md) | Display setups: monitor identity and sets, one remembered layout per set, automatic switching, applying a setup to other monitors. | 1800 |
 | [Wallpaper](contracts/wallpaper.md) | Modes and controls, theme and background choosers, framing, Span, Follow, theme intros, image safety. | 2200 |
 | [Windows tab](contracts/windows.md) | Gaps, Dwindle split, rounding and animation speed: ranges, the save and apply sequence, the preview. | 800 |
 | [Workspace numbering](contracts/workspaces.md) | Workspace IDs, the saved map, migrations and their journal, Station/Repetitive/Non-repetitive modes, how many stations exist, more than four outputs. | 2200 |

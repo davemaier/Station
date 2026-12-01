@@ -13,7 +13,7 @@ function harness({ capture = false } = {}) {
   const trace = [];
   const jobs = [], writes = [], monitorCalls = [], order = [], topologyEvents = [];
   const c = {};
-  for (const name of ['Model', 'Grid', 'Hypr', 'MonitorsLua', 'Store', 'Transactions', 'Events'])
+  for (const name of ['Model', 'Grid', 'Hypr', 'MonitorsLua', 'Store', 'Transactions', 'Events', 'Setups'])
     c[name] = require('../../' + libPath(name + '.js'));
   let live = ['A', 'B'].map((name, i) => ({ name, id: i, disabled: false, mirrorOf: 'none',
     width: 1920, height: 1080, refreshRate: 60, x: i * 1920, y: 0, scale: 1, transform: 0,
@@ -188,6 +188,8 @@ function harness({ capture = false } = {}) {
     }); }
   } });
   c.Quickshell.execDetached = args => record('detached',args);
+  // Qt.callLater runs after the current handler, like the next event loop turn.
+  c.Qt = { callLater: fn => jobs.push(fn) };
   c.syncDisplayDraft();
   function drain(error = '') {
     let limit = 200;

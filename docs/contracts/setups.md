@@ -1,5 +1,5 @@
 <!-- summary: Display setups: monitor identity and sets, one remembered layout per set, automatic switching, applying a setup to other monitors. -->
-<!-- code: lib/displays/Setups.js -->
+<!-- code: lib/displays/Setups.js lib/displays/SetupController.qml -->
 # Display setups
 
 A setup is one remembered layout for one set of connected monitors. This fork of
@@ -83,3 +83,40 @@ changed with `setSetting("autoSwitchSetups", <boolean>)`; any other value is
 `Store.loadConfig` and `Store.loadState` only guarantee these shapes;
 `SetupController` normalizes the setups when it reads them and before each write. The
 keys are additive, so `CONFIG_VERSION` stays 11 and an older Station keeps them.
+
+## Automatic switching
+
+`SetupController` decides by set, not by event: Station ignores monitor events while
+it previews or applies, and its own transactions cause events.
+
+1. While the service is eligible (toggle on, state `idle`, no migration or removal
+   grace, panel not wanted) and the current set differs from `lastDecidedSet`, a
+   1.5-second settle timer runs; a change of set restarts it.
+2. When it fires and the set still differs, the set becomes `lastDecidedSet`. Without a
+   setup for it, or with more than four monitors, nothing happens. Otherwise
+   `toLayout` resolves it with Omarchy's flagged output off; when `differs` is false,
+   nothing happens. A set is decided once, so an overriding rule cannot cause a loop.
+3. The switch runs the normal preview. At `previewReady`, with the panel not wanted,
+   `keepSetupPreview` runs through `Qt.callLater`, without the 12-second confirmation;
+   the watchdog covers it until Keep. With the panel wanted, the switch ends silently
+   and the countdown runs as usual.
+4. `layoutKept` notifies `Switched to <name>`. A return to `idle` without it notifies
+   `Could not switch to <name>. The previous layout is still active.`
+
+Notifications run `notify-send -- Station <text>` as argv. At start, after
+`maybeStart`: without a saved `lastDecidedSet`, or after crash recovery found a preview
+token, the current set counts as decided and nothing switches; a first start also
+records the current layout. A restart on the same set changes nothing; a login on
+another set switches.
+
+## Keep and Apply
+
+Every successful Keep records the kept layout for the current set (`layoutKept`),
+unless the monitors changed during the operation or there are more than four.
+
+`setupApply(id)` resolves the setup with `toLayout` for the same set (Omarchy's flag
+is not applied: the user decides) or `mapLayout` for other monitors, and opens the
+normal preview with its countdown. The setup stays the pending source until Keep
+records a copy (see [Remembering](#remembering)); any return to `idle` without a Keep
+clears it. `setupRename` and `setupDelete` change the stored list; deleting the current
+setup changes no layout. `setupStatus` is `{ currentId, message }`.

@@ -4,7 +4,8 @@ const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const root = join(__dirname, '../..');
 const owners = ['platform/CompositorLane', 'platform/SettingsStore', 'panel/PanelIntent', 'stations/StationController',
-  'keybindings/KeybindingsController', 'bars/StockWidgetLeases', 'displays/ScreenRecovery', 'bars/BarLayerSync'];
+  'keybindings/KeybindingsController', 'bars/StockWidgetLeases', 'displays/ScreenRecovery', 'bars/BarLayerSync',
+  'displays/SetupController'];
 const read = path => readFileSync(join(root, path), 'utf8');
 const ownerSource = name => read(`lib/${name}.qml`);
 const runtimeSource = () => [...owners.map(ownerSource), read('Service.qml')].join('\n');
@@ -30,6 +31,14 @@ function adaptOwners(c) {
   c.continueApply ||= () => c.continuePreviewApply();
   c.continueRevert ||= () => c.continueRevertPreview();
   c.reconcile ||= undefined;
+  // SetupController's properties and ports start as QML declares them. Scenarios that
+  // exercise display setups bind them to the Service state they read in Service.qml.
+  for (const [key, value] of Object.entries({ setupStarted: false, setupLastDecided: null, setupSettlingSet: null,
+    setupSwitchingId: '', setupSwitchingName: '', setupSourceId: '', setupMessage: '', setupList: [],
+    setupAutoSwitch: true, setupEligible: false, saveSetupList: null, saveSetupDecided: null, previewSetup: null,
+    keepSetup: null, notifySetup: null, setupCurrentLayout: null,
+    setupSettle: { running: false, restart() { this.running = true; }, stop() { this.running = false; } } }))
+    if (!Object.hasOwn(c, key)) c[key] = value;
   // Color Match has its own tests; a scenario only needs its reconcile to exist.
   c.colorMatchController ||= { reconcile() {} };
   return c;

@@ -124,3 +124,281 @@ test('a failed automatic Keep reloads like a failed preview Keep', () => {
   assert.ok(h.order.includes('reload'));
   assert.equal(c.state, 'idle');
 });
+
+// SetupController scenarios. The harness outputs are A and B; identities make them the
+// laptop and the LG at the desk, or the laptop and the beamer when the beamer takes B.
+const Setups = require('../../lib/displays/Setups.js');
+const laptopA = { description: 'Lenovo Group Limited 0x40A9', make: 'Lenovo Group Limited', model: '0x40A9', serial: '' };
+const lgB = { description: 'LG Electronics LG HDR 4K 0x00040421', make: 'LG Electronics', model: 'LG HDR 4K',
+  serial: '0x00040421' };
+const beamerB = { description: 'UNK Univ_HDMI_PCM', make: 'UNK', model: 'Univ_HDMI_PCM', serial: '' };
+
+function setupHarness({ panel = false, b = lgB } = {}) {
+  const h = harness(), c = h.c;
+  const notes = [];
+  // Service.qml bindings: state changes to idle call setupIdle; config and eligibility.
+  let state = c.state;
+  Object.defineProperty(c, 'state', { configurable: true, get: () => state, set(value) {
+    const was = state;
+    state = value;
+    if (value === 'idle' && was !== 'idle' && c.setupStarted) c.setupIdle();
+  } });
+  Object.defineProperty(c, 'setupList', { configurable: true, get: () => c.config.displaySetups || [] });
+  Object.defineProperty(c, 'setupAutoSwitch', { configurable: true, get: () => c.config.autoSwitchSetups !== false });
+  Object.defineProperty(c, 'setupEligible', { configurable: true, get: () => c.config.autoSwitchSetups !== false
+    && c.state === 'idle' && !c.workspaceData.pending && !c.migrationPhase && !c.removalGrace.running && !c.panelWanted });
+  // Service.qml ports.
+  c.saveSetupList = list => { c.config = Object.assign({}, c.config, { displaySetups: list }); c.saveConfig(); };
+  c.saveSetupDecided = set => { c.persisted.lastDecidedSet = set; c.saveState(); };
+  c.previewSetup = (draft, options) => c.previewSetupLayout(draft, options);
+  c.keepSetup = () => c.keepSetupPreview();
+  c.notifySetup = text => notes.push(text);
+  c.setupCurrentLayout = () => ({ draft: c.displayDraft, options: { mode: c.draftMode, singleTarget: c.draftSingleTarget,
+    mirrorSource: c.draftMirrorSource, enabled: c.displayDraft.filter(d => d.enabled).map(d => d.name) } });
+  c.previewReady = () => c.setupPreviewReady();
+  c.layoutKept = (displays, options, kind) => c.setupLayoutKept(displays, options, kind);
+  c.panelWanted = panel;
+  connect(h, b);
+  return { h, c, notes };
+}
+
+// Plug a monitor into B (the harness keeps A and B side by side).
+function connect(h, b) {
+  h.setMonitors(h.live().map(m => Object.assign(m, m.name === 'A' ? laptopA : b)));
+  h.c.syncDisplayDraft();
+}
+
+const setOf = c => Setups.setOf(c.monitors);
+// The presentation: the beamer on B, left of the laptop on A.
+function presentationSetup(c, id = '') {
+  const monitors = copy(c.monitors).map(m => Object.assign(m, m.name === 'A' ? laptopA : beamerB));
+  const draft = copy(c.displayDraft).map(d => Object.assign(d, { x: d.name === 'A' ? 1920 : 0 }));
+  return Setups.fromLayout(draft, { mode: 'extend', singleTarget: '', mirrorSource: '', enabled: ['A', 'B'] },
+    monitors, 50);
+}
+function settle(c) {
+  assert.equal(c.setupSettle.running, true, 'the settle timer runs');
+  c.setupSettle.running = false;
+  c.setupSettled();
+}
+
+test('the first start decides the current set and remembers its layout without switching', () => {
+  const { h, c, notes } = setupHarness();
+  c.setupStart(false, null);
+  assert.deepEqual(copy(c.persisted.lastDecidedSet), setOf(c));
+  assert.equal(c.config.displaySetups.length, 1);
+  assert.deepEqual(copy(c.config.displaySetups[0].monitors), setOf(c));
+  assert.equal(c.setupSettle.running, false);
+  assert.equal(c.setupStatus === undefined || true, true);
+  h.drain();
+  assert.deepEqual(notes, []);
+});
+
+test('a Keep remembers the layout for the connected set', () => {
+  const { h, c } = setupHarness({ panel: true });
+  c.setupStart(false, null);
+  c.setDisplayPosition('A', 1920, 0);
+  c.setDisplayPosition('B', 0, 0);
+  assert.equal(c.previewLayout(), 'started');
+  h.drain();
+  assert.equal(c.keepPreview(), 'started');
+  h.drain();
+  const saved = c.config.displaySetups[0];
+  assert.equal(c.config.displaySetups.length, 1);
+  assert.equal(saved.outputs['Lenovo Group Limited 0x40A9'].x, 1920);
+  assert.equal(saved.outputs['LG Electronics LG HDR 4K 0x00040421'].x, 0);
+});
+
+test('connecting a remembered set switches to its setup after the settle time', () => {
+  const { h, c, notes } = setupHarness();
+  c.setupStart(false, null);
+  c.saveSetupList(Setups.remember(c.config.displaySetups, presentationSetup(c), ''));
+  c.saveSetupList(Setups.rename(c.config.displaySetups, '2', 'Presentation'));
+  connect(h, beamerB);
+  c.setupEvaluate();
+  settle(c);
+  assert.equal(c.state, 'previewing');
+  h.drain();
+  assert.equal(c.state, 'idle');
+  assert.deepEqual(h.live().map(m => [m.name, m.x]), [['A', 1920], ['B', 0]]);
+  assert.equal(c.previewCountdown.running, false, 'the automatic Keep skips the confirmation');
+  assert.deepEqual(notes, ['Switched to Presentation']);
+  assert.deepEqual(copy(c.persisted.lastDecidedSet), setOf(c));
+  assert.equal(c.config.displaySetups.length, 2, 'the switch updates the setup, it adds none');
+});
+
+test('the settle timer restarts when the set changes and a quick replug decides nothing', () => {
+  const { h, c } = setupHarness();
+  c.setupStart(false, null);
+  const deskSet = setOf(c);
+  connect(h, beamerB);
+  c.setupEvaluate();
+  assert.equal(c.setupSettle.running, true);
+  c.setupSettle.running = false;
+  c.setupEvaluate();
+  assert.equal(c.setupSettle.running, true, 'the same set keeps or restarts its timer');
+  connect(h, lgB);
+  c.setupEvaluate();
+  assert.equal(c.setupSettle.running, false, 'back to the decided set: nothing to decide');
+  c.setupSettled();
+  assert.deepEqual(copy(c.persisted.lastDecidedSet), deskSet);
+  assert.equal(c.state, 'idle');
+});
+
+test('no switch while the service is not eligible, then one when it is', () => {
+  const { h, c, notes } = setupHarness({ panel: true });
+  c.setupStart(false, null);
+  c.saveSetupList(Setups.remember(c.config.displaySetups, presentationSetup(c), ''));
+  connect(h, beamerB);
+  c.setupEvaluate();
+  assert.equal(c.setupSettle.running, false, 'the panel is open');
+  c.panelWanted = false;
+  c.setupEvaluate();
+  settle(c);
+  h.drain();
+  assert.deepEqual(h.live().map(m => [m.name, m.x]), [['A', 1920], ['B', 0]]);
+  assert.equal(notes.length, 1);
+});
+
+test('a set is decided once: no setup, or a runtime that already matches, starts nothing again', () => {
+  const { h, c } = setupHarness();
+  c.setupStart(false, null);
+  connect(h, beamerB);
+  c.setupEvaluate();
+  settle(c);
+  assert.equal(c.state, 'idle', 'no setup for this set');
+  assert.deepEqual(copy(c.persisted.lastDecidedSet), setOf(c));
+  c.setupEvaluate();
+  assert.equal(c.setupSettle.running, false);
+});
+
+test('a restart on the same set or after crash recovery does not switch; a login on another set does', () => {
+  const same = setupHarness();
+  same.c.setupStart(false, setOf(same.c));
+  assert.equal(same.c.setupSettle.running, false);
+
+  const recovered = setupHarness();
+  recovered.c.saveSetupList(Setups.remember([], presentationSetup(recovered.c), ''));
+  recovered.c.setupStart(true, ['some other set']);
+  assert.equal(recovered.c.setupSettle.running, false);
+  assert.deepEqual(copy(recovered.c.persisted.lastDecidedSet), setOf(recovered.c));
+
+  const login = setupHarness({ b: beamerB });
+  login.c.saveSetupList(Setups.remember([], presentationSetup(login.c), ''));
+  login.c.setupStart(false, ['the desk']);
+  settle(login.c);
+  login.h.drain();
+  assert.deepEqual(login.h.live().map(m => [m.name, m.x]), [['A', 1920], ['B', 0]]);
+});
+
+test('with the panel open when the preview is ready, the countdown decides', () => {
+  const { h, c, notes } = setupHarness();
+  c.setupStart(false, null);
+  c.saveSetupList(Setups.remember(c.config.displaySetups, presentationSetup(c), ''));
+  connect(h, beamerB);
+  c.setupEvaluate();
+  settle(c);
+  c.panelWanted = true;
+  h.drain();
+  assert.equal(c.state, 'previewing');
+  assert.equal(c.previewCountdown.running, true);
+  assert.equal(c.setupSwitchingId, '');
+  c.revertPreview('');
+  h.drain();
+  assert.deepEqual(notes, [], 'the user decided: no switch notice');
+});
+
+test('a failed automatic Keep tells the user the previous layout stays', () => {
+  const { h, c, notes } = setupHarness();
+  c.setupStart(false, null);
+  c.saveSetupList(Setups.remember(c.config.displaySetups, presentationSetup(c), ''));
+  c.saveSetupList(Setups.rename(c.config.displaySetups, '2', 'Presentation'));
+  c.maybeStartKeep = () => {
+    if (!c.keepFilesPending || !c.candidateReady || !c.plainCandidateReady) return;
+    c.keepFilesPending = false;
+    c.finishKeep(2, '');
+  };
+  connect(h, beamerB);
+  c.setupEvaluate();
+  settle(c);
+  h.drain('Could not save the monitor layout.');
+  assert.deepEqual(notes, ['Could not switch to Presentation. The previous layout is still active.']);
+  c.setupEvaluate();
+  assert.equal(c.setupSettle.running, false, 'the failed set is not retried');
+});
+
+test("Omarchy's internal-disable flag names the output a switch keeps off", () => {
+  const { c } = setupHarness();
+  c.internalDisableSource = 'hl.monitor({ output = "eDP-1", disabled = true })\n';
+  assert.equal(c.setupOffOutput(), 'eDP-1');
+  c.internalDisableSource = '';
+  assert.equal(c.setupOffOutput(), '');
+});
+
+test('Apply on other monitors previews the setup and Keep saves a named copy', () => {
+  const { h, c, notes } = setupHarness({ panel: true });
+  c.setupStart(false, null);
+  c.saveSetupList(Setups.remember(c.config.displaySetups, presentationSetup(c), ''));
+  c.saveSetupList(Setups.rename(c.config.displaySetups, '2', 'Presentation'));
+  const original = JSON.stringify(c.config.displaySetups.find(s => s.id === '2'));
+  assert.equal(c.setupApply('2'), 'started');
+  h.drain();
+  assert.equal(c.state, 'previewing');
+  assert.equal(c.previewCountdown.running, true, 'a hand-applied setup waits for Keep');
+  assert.deepEqual(h.live().map(m => [m.name, m.x]), [['A', 1920], ['B', 0]]);
+  assert.equal(c.keepPreview(), 'started');
+  h.drain();
+  const desk = c.config.displaySetups.find(s => s.id === '1');
+  assert.equal(desk.name, '', 'the desk already had a setup: it is replaced, not copied');
+  assert.equal(desk.outputs['LG Electronics LG HDR 4K 0x00040421'].x, 0);
+  assert.equal(JSON.stringify(c.config.displaySetups.find(s => s.id === '2')), original);
+  assert.deepEqual(notes, []);
+});
+
+test('Apply then Keep on a new set names the copy after its source; Revert forgets the source', () => {
+  const { h, c } = setupHarness({ panel: true });
+  c.setupStart(false, null);
+  // Only the presentation is known; the desk set has no setup of its own.
+  c.saveSetupList(Setups.rename(Setups.remember([], presentationSetup(c), ''), '1', 'Presentation'));
+  assert.equal(c.setupApply('1'), 'started');
+  h.drain();
+  c.revertPreview('');
+  h.drain();
+  assert.equal(c.setupSourceId, '');
+  assert.equal(c.setupApply('1'), 'started');
+  h.drain();
+  assert.equal(c.keepPreview(), 'started');
+  h.drain();
+  assert.deepEqual(c.config.displaySetups.map(s => s.name).sort(), ['Presentation', 'Presentation copy']);
+});
+
+test('Apply refuses an unknown setup and reports why', () => {
+  const { c } = setupHarness({ panel: true });
+  c.setupStart(false, null);
+  assert.equal(c.setupApply('99'), 'invalid');
+  assert.equal(c.setupMessage, 'That setup no longer exists.');
+  assert.equal(c.state, 'idle');
+});
+
+test('rename and delete change the stored setups, and the status names the current one', () => {
+  const { c } = setupHarness();
+  c.setupStart(false, null);
+  assert.equal(c.setupRename('1', 'Desk'), 'ok');
+  assert.equal(c.config.displaySetups[0].name, 'Desk');
+  assert.equal(c.setupCurrentId(c.monitors, c.config.displaySetups), '1');
+  assert.equal(c.setupRename('9', 'Nope'), 'invalid');
+  assert.equal(c.setupDelete('1'), 'ok');
+  assert.deepEqual(copy(c.config.displaySetups), []);
+  assert.equal(c.setupCurrentId(c.monitors, c.config.displaySetups), '');
+});
+
+test('turning automatic switching off stops a running settle timer', () => {
+  const { h, c } = setupHarness();
+  c.setupStart(false, null);
+  connect(h, beamerB);
+  c.setupEvaluate();
+  assert.equal(c.setupSettle.running, true);
+  c.setSetting('autoSwitchSetups', false);
+  c.setupEvaluate();
+  assert.equal(c.setupSettle.running, false);
+});

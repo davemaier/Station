@@ -84,6 +84,7 @@ Service object. Only that owner writes its private state.
 | `WorkspaceController` | Migration journal, phases, retries, commit | `workspace-map.json` |
 | `DisplayController` | Draft, preview, baseline, Keep and Revert, candidate files, countdown | `monitors.lua`, preview token |
 | `ScreenRecovery` | Stale Wayland output check and one recovery cycle | none |
+| `SetupController` | Display setups: remembering on Keep, the settle timer, automatic switches, Apply | `config.displaySetups`, `lastDecidedSet` in `state.json` |
 | `BarSettingsController` | Per-monitor rows, deferred host publication, measured limits | `config.bars`, shell config |
 | `BarLayerSync` | Station's named bar layer rule and the runtime blur override | none |
 | `WorkspaceAuthority` | Stops Omarchy renumbering workspaces | `toggles/hypr/station-workspaces.lua` |
@@ -107,7 +108,7 @@ somewhere, and one arbiter makes that coupling visible. Service keeps:
 Pure policy lives in `.js` files with no QML dependency, so Node tests can load it
 directly: `Grid`, `Model`, `MonitorsLua`, `Hypr`, `Binds`, `Store`, `Transactions`,
 `Recovery`, `Events`, `Windows`, `WindowConfig`, `WindowPreview`, `Wallpaper`, `Tabs`,
-`PanelPosition`, `OpenApps`, `ScreenHealth`, `ColorMatch` and `ServiceContract`.
+`PanelPosition`, `OpenApps`, `ScreenHealth`, `ColorMatch`, `Setups` and `ServiceContract`.
 
 ## Panel lifetime
 
