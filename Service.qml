@@ -597,6 +597,10 @@ Item {
       var grace = Number(value)
       config.graceMs = isFinite(grace) ? Math.max(0, Math.min(30000, grace)) : 0
     }
+    else if (name === "autoSwitchSetups") {
+      if (typeof value !== "boolean") return "invalid"
+      config.autoSwitchSetups = value
+    }
     else return "invalid"
     config = Object.assign({}, config)
     store.saveConfig()

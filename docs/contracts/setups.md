@@ -74,3 +74,12 @@ top-aligned, in whole logical pixels. A layout without an enabled output is null
 layout. It compares every output's enabled state and mirror source, and mode (refresh
 within 0.5 Hz), position, scale and rotation only for enabled outputs that are not
 mirror sinks: Hyprland reports no geometry of their own for those.
+
+## Stored keys
+
+`config.json` holds `displaySetups` (the list) and `autoSwitchSetups` (default `true`,
+changed with `setSetting("autoSwitchSetups", <boolean>)`; any other value is
+`invalid`). `state.json` holds `lastDecidedSet`, a list of identities or null.
+`Store.loadConfig` and `Store.loadState` only guarantee these shapes;
+`SetupController` normalizes the setups when it reads them and before each write. The
+keys are additive, so `CONFIG_VERSION` stays 11 and an older Station keeps them.

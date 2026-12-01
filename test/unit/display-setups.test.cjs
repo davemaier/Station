@@ -382,3 +382,34 @@ test('differs ignores the geometry Hyprland reports for disabled outputs and mir
     : Object.assign(m, { mirrorOf: '0', x: 8542, y: 2080, scale: 1 }));
   assert.equal(Setups.differs(mirror.draft, mirror.options, mirrored), false);
 });
+
+// Stored setups and the switch toggle.
+const Store = require('../../lib/platform/Store.js');
+
+test('config defaults switch setups on and hold no setups', () => {
+  const defaults = Store.configDefaults();
+  assert.equal(defaults.autoSwitchSetups, true);
+  assert.deepEqual(defaults.displaySetups, []);
+  assert.equal(Store.CONFIG_VERSION, 11, 'the keys are additive: no migration');
+});
+
+test('loadConfig guarantees the shape of the setup keys and keeps their content', () => {
+  const loaded = Store.loadConfig({ autoSwitchSetups: false, displaySetups: [{ id: '1' }] });
+  assert.equal(loaded.autoSwitchSetups, false);
+  assert.deepEqual(loaded.displaySetups, [{ id: '1' }], 'SetupController normalizes the content');
+  const broken = Store.loadConfig({ autoSwitchSetups: 'yes', displaySetups: {} });
+  assert.equal(broken.autoSwitchSetups, true);
+  assert.deepEqual(broken.displaySetups, []);
+  const older = Store.loadConfig({ version: 11, mode: 'extend', lanes: { a: 1 } });
+  assert.equal(older.autoSwitchSetups, true);
+  assert.deepEqual(older.displaySetups, []);
+  assert.deepEqual(older.lanes, { a: 1 });
+});
+
+test('state remembers the last decided set as a list of identities', () => {
+  assert.equal(Store.stateDefaults().lastDecidedSet, null);
+  assert.deepEqual(Store.loadState({ lastDecidedSet: ['a', 'b'] }).lastDecidedSet, ['a', 'b']);
+  assert.equal(Store.loadState({ lastDecidedSet: 'a' }).lastDecidedSet, null);
+  assert.equal(Store.loadState({ lastDecidedSet: ['a', 1] }).lastDecidedSet, null);
+  assert.equal(Store.loadState({}).lastDecidedSet, null);
+});
