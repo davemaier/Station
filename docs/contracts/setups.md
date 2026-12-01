@@ -25,3 +25,26 @@ unchanged, so lanes, Color Match and wallpaper keep their saved keys.
 
 EDID text is untrusted: identities and names stay in JSON and argv and never enter Lua
 or a shell string.
+
+## Setup records
+
+A setup holds `id`, `name`, `monitors` (the set), `usedAt`, `mode` (`extend`, `mirror`
+or `single`), `singleTarget` and `mirrorSource` (identities) and `outputs`, keyed by
+identity: `model`, `internal`, `mode` (an exact `WxH@RHz` string), `x`, `y`, `scale`,
+`transform`, `enabled`, `bitdepth`. `Setups.fromLayout` builds one from a kept layout
+by port; a layout naming a port that is not connected is not a setup.
+
+`Setups.normalize` drops malformed setups and outputs, keeps the newest setup per set,
+sorts by `usedAt` (most recent first), keeps at most 32 and gives every setup a unique
+numeric `id`. An empty `name` means generated (`Setups.displayName`): models left to
+right joined with ` + `, the internal panel as `Laptop`. A user name is trimmed,
+stripped of control characters and capped at 40 characters.
+
+## Remembering
+
+`Setups.remember(list, setup, sourceId)` records a kept setup:
+
+- A setup for the same set exists: its layout is replaced; `id` and `name` stay.
+- None exists and `sourceId` names a setup with a user name: the new setup is named
+  `<name> copy`, then `copy 2`, `copy 3`. The source never changes.
+- Otherwise the new setup gets the next `id` and a generated name.
