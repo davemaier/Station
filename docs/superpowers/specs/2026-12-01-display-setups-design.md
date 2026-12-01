@@ -3,12 +3,10 @@
 
 ## Problem
 
-Station saves one layout, and its rules in `monitors.lua` name ports. A beamer that
-takes the LG's port (DP-2) leaves its mode, scale and position on DP-2, so the LG comes
-back wrong. Keep also saves each shown monitor's position into Omarchy's per-monitor
-file, one position per monitor, so a presentation arrangement replaces the desk one
-there too. Positions only make sense for a whole set of monitors: remember one layout
-per set.
+Station saves one layout, with rules that name ports. A beamer on the LG's port (DP-2)
+leaves its settings there, so the LG comes back wrong. Omarchy's per-monitor file keeps
+one position per monitor, which a presentation arrangement overwrites too. Positions
+only make sense for a whole set of monitors: remember one layout per set.
 
 ## Goals
 
@@ -57,7 +55,8 @@ string; notifications use argv `["notify-send", "--", "Station", text]`.
 
 - **`lib/displays/Setups.js`**, pure and Node-testable: `identities`, `setOf`,
   `sameSet`, `fromLayout(draft, options, monitors, now)`, `toLayout(setup, monitors,
-  lanes)`, `mapLayout(setup, monitors, lanes)`, `differs(draft, options, monitors)`,
+  lanes, offOutput)`, `mapLayout(setup, monitors, lanes)`, `differs(draft, options,
+  monitors)`,
   `remember(list, setup, sourceId)`, `rename`, `remove`, `displayName`, `normalize`.
   `toLayout` and `mapLayout` share one entry builder that yields the fields
   `syncDisplayDraft` yields (`availableModes`, `description`, size, `lane`, ...) and
@@ -74,11 +73,12 @@ string; notifications use argv `["notify-send", "--", "Station", text]`.
   `draftMirrorSource`, calls `previewLayout`, and restores with `syncDisplayDraft` when
   that does not return `started`. A new port `previewReady()` is called only from the
   token-renewal success callback in `finishPreviewApply`, where `previewBusy` and
-  `migrationPending` are false. `keepSetupPreview()` is `keepPreview` with write kind
-  `setup`: `startKeepFiles` never clears Omarchy's internal-disable flag for it, a
-  flag parked during the preview is always returned, and `finishKeep` treats its
-  failure like a preview failure. `finishKeep` calls the port `layoutKept(displays,
-  options)` synchronously in its success branch, before `refresh`.
+  `migrationPending` are false. It is that callback's last statement, after
+  `previewCountdown.restart()`. `keepSetupPreview()` is `keepPreview` with write kind
+  `setup`, which never parks or clears Omarchy's internal-disable flag (see
+  [Automatic switching](#automatic-switching)); `finishKeep` treats its failure like a
+  preview failure. `finishKeep` calls the port `layoutKept(displays, options)`
+  synchronously in its success branch, before `refresh`.
 - **Service**: instantiates the controller and forwards state, `panelWanted`, removal
   grace and monitor snapshots; `setSetting` accepts `autoSwitchSetups`.
 - **Bridge**: `ServiceContract.js`, `BarServiceProxy.qml`, bridge tests: actions
@@ -113,13 +113,17 @@ or applying, and its own transactions cause events.
 2. When it fires, the service is still eligible and the set still differs from
    `lastDecidedSet` (an unplug and replug within 1.5 s decides nothing): store the set
    as `lastDecidedSet`. With more than four monitors or no setup for it, stop. Resolve
-   it with `toLayout`; if `differs` is false, stop.
-3. Apply through the preview path: `previewSetupLayout`, then `keepSetupPreview` when
-   `previewReady` arrives during this switch. This keeps survivor enabling and focus,
-   window migration, panel evacuation, expected events and the watchdog, which covers
-   the switch until Keep. The 12-second confirmation is skipped. If the panel opens
-   before `previewReady`, the switch hands over to the normal countdown and the user
-   decides.
+   it with `toLayout`. Omarchy's internal-disable flag wins: when a recognized flag is
+   present, the flagged output is resolved off and roles on it fall back as in
+   `mapLayout`; if no enabled output remains, stop. If `differs` is false, stop.
+3. Apply through the preview path: `previewSetupLayout`, then, when `previewReady`
+   arrives during this switch and the panel is not wanted, `keepSetupPreview` through
+   `Qt.callLater`. This keeps survivor enabling and focus, window migration,
+   evacuation, expected events and the watchdog, which covers the switch until Keep.
+   The 12-second confirmation is skipped. With the panel wanted at `previewReady`, the
+   switch ends silently and the countdown that just started runs as usual. Opening the
+   panel while an automatic preview is busy waits until `previewBusy` is false, as
+   `tryRestorePanel` does.
 4. Success (`layoutKept`): notify `Switched to <name>`. A return to `idle` without it:
    notify `Could not switch to <name>. The previous layout is still active.`
 
@@ -188,8 +192,9 @@ holds the countdown.
   wanted or a preview runs; a set is decided once; replug within the settle time
   decides nothing; restart on the same set or after a found token does not switch; a
   staged switch evacuates and migrates like a preview and keeps only on `previewReady`;
-  a failed preview is never kept; the internal-disable flag survives an automatic
-  Keep; opening the panel mid-switch hands over to the countdown; failure notifies;
+  a failed preview is never kept; a present flag resolves its output off and is never
+  parked or cleared; the panel wanted at `previewReady` gets the countdown; a panel
+  opened mid-apply waits for `previewBusy`; failure notifies;
   hand apply then Keep makes a copy; Revert clears the source.
 - Bridge, Store and panel tests updated; QML compile lint; `python3 test/run.py all`
   before each runtime commit.
