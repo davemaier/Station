@@ -19,6 +19,17 @@ caused flicker. Since 3.0, Station observes effective state and writes only afte
 explicit edit. Personal rules later in Lua order win on reload. See
 [System authority](contracts.md#system-authority).
 
+## Display setups replay a remembered layout
+
+A layout only makes sense for a whole set of monitors, and Station's rules name ports,
+so a beamer on the LG's port handed its settings to the LG. This fork remembers one
+layout per set of monitors, known by make, model and serial, and applies it when that
+set is connected again: an explicit request saved earlier, so it may replay. Each set
+is decided once. The switch runs the guarded preview and keeps automatically without
+the 12-second confirmation; the watchdog covers it until Keep, and an open panel gets
+the countdown instead. Omarchy's internal-disable flag wins. See
+[Display setups](contracts/setups.md).
+
 ## Bar Blur may turn on global blur
 
 Station used to hold a persisted lease on global blur, then dropped it to respect the

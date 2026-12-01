@@ -402,3 +402,43 @@ test('turning automatic switching off stops a running settle timer', () => {
   c.setupEvaluate();
   assert.equal(c.setupSettle.running, false);
 });
+
+// Service wiring.
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
+const service = readFileSync(join(__dirname, '../../Service.qml'), 'utf8');
+
+test('a hotplug through handleEvent assigns lanes and the settled set switches', () => {
+  const { h, c, notes } = setupHarness();
+  c.setupStart(false, null);
+  c.saveSetupList(Setups.remember(c.config.displaySetups, presentationSetup(c), ''));
+  // The LG leaves B and the beamer arrives on the same port.
+  const live = h.live().map(m => Object.assign(m, m.name === 'B' ? beamerB : laptopA));
+  h.setMonitors(live);
+  c.monitors = [];
+  h.event('monitoradded', 'B');
+  h.drain();
+  assert.deepEqual(copy(c.monitors).map(m => m.model), ['0x40A9', 'Univ_HDMI_PCM']);
+  assert.equal(c.lanes.B, 2);
+  c.setupEvaluate();
+  settle(c);
+  h.drain();
+  assert.deepEqual(h.live().map(m => [m.name, m.x]), [['A', 1920], ['B', 0]]);
+  assert.equal(notes.length, 1);
+});
+
+test('Service wires the setup controller to the display transaction and its own state', () => {
+  assert.match(service, /Displays\.SetupController \{\n {4}id: setupController\n/);
+  assert.match(service, /previewReady: function\(\) \{ setupController\.setupPreviewReady\(\) \}/);
+  assert.match(service, /layoutKept: function\(displays, options, kind\) \{ setupController\.setupLayoutKept\(displays, options, kind\) \}/);
+  assert.match(service, /onStateChanged: if \(state === "idle"\) setupController\.setupIdle\(\)/);
+  for (const condition of ['root.started', 'root.config.autoSwitchSetups !== false', 'root.state === "idle"',
+    '!root.workspaceData.pending', '!workspace.migrationPhase', '!removalGrace.running', '!root.panelWanted'])
+    assert.ok(service.includes(condition), 'setupEligible checks ' + condition);
+  assert.match(service, /notifySetup: function\(text\) \{ Quickshell\.execDetached\(\["notify-send", "--", "Station", text\]\) \}/);
+  assert.match(service, /var recovered = displayController\.previewFound\n/);
+  assert.match(service, /applyRuntime\(\)\n {6}setupController\.setupStart\(recovered, persisted\.lastDecidedSet\)/);
+  for (const name of ['applySetup', 'renameSetup', 'deleteSetup'])
+    assert.match(service, new RegExp('function ' + name + '\\('));
+  assert.match(service, /readonly property var setupStatus: setupController\.setupStatus/);
+});

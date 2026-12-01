@@ -67,6 +67,7 @@ explicit edit.
 | Brightness, text size | Omarchy commands | Connector-specific reads and writes. |
 | Workspace numbering | Station while enabled | Omarchy's per-monitor reconcile is off. See [Workspace authority](contracts/actions.md#workspace-authority). |
 | Station IDs, lanes, journal, UI preferences | Station | Persist and recover independently. |
+| Remembered display setups | Station, after a Keep for that set | Apply when the set of connected monitors changes to one with a setup, once per set. See [Display setups](contracts/setups.md). |
 
 Consequences:
 

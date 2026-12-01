@@ -94,6 +94,9 @@ Item {
   function refreshWindowSettings() {}
   function syncBarBlur() {}
   function syncBarGaps() {}
+  // Display setups have their own scenarios; this session only needs the ports to exist.
+  function setupPreviewReady() {}
+  function setupLayoutKept(displays,options,kind) {}
   // Color Match reconcile, flattened from colorMatchController.
   function reconcile() {}
   function focusedClient() { return clients[2] || null }

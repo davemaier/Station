@@ -16,7 +16,7 @@ module.exports = { owners, ownerSource, runtimeSource };
 function adaptOwners(c) {
   c.BarModel ||= require('../../lib/bars/omarchy/BarModel.js');
   for (const id of ['compositor', 'store', 'stations', 'panel', 'keybindings', 'barLayers', 'leases',
-    'screenRecovery', 'windowSettings']) if (!Object.hasOwn(c, id)) c[id] = c;
+    'screenRecovery', 'windowSettings', 'setupController']) if (!Object.hasOwn(c, id)) c[id] = c;
   for (const [key, read] of Object.entries({
     operationState: () => c.state,
     removalGraceRunning: () => !!(c.removalGrace && c.removalGrace.running),

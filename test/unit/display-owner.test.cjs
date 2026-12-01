@@ -100,17 +100,19 @@ test('root startup waits for owner load gates and routes stale-token recovery on
     const c={started:false,dirsReady:true,configLoaded:true,stateLoaded:true,previewLoaded:false,
       mappingLoaded:true,monitorsLoaded:true,previewFound:found,stateDir:'/temporary',
       parkedTogglePath:'/temporary/parked',internalDisablePath:'/temporary/flag',Transactions:require('../../lib/platform/Transactions.js'),
-      persisted:{lastStation:3,activeNoticeShown:true},config:{hideNative:true,hideDisplay:true},
+      persisted:{lastStation:3,activeNoticeShown:true,lastDecidedSet:null},config:{hideNative:true,hideDisplay:true},
       Quickshell:{execDetached(args){calls.push(args);}},
       migrateMonitorPrecedence(done){done();},refresh(include,done){done();},
       applyRuntime(){calls.push('runtime');},acquireStockLeases(){},saveState(){},sessionLoaded:true,hyprSession:'s',savedSession:'s',startingStation(){return 3;}};
-    c.workspaceAuthority={claim(){calls.push('authority');}};c.root=c;c.store=c;c.compositor=c;c.leases=c;c.stations=c;c.displayController=c;c.workspace=c;
+    c.workspaceAuthority={claim(){calls.push('authority');}};
+    // Display setups decide the current set after the first snapshot; a found token means crash recovery.
+    c.setupController={setupStart(recovered,decided){calls.push(['setups',recovered,decided]);}};c.root=c;c.store=c;c.compositor=c;c.leases=c;c.stations=c;c.displayController=c;c.workspace=c;
     const start=functionFrom(current,'maybeStart',c);
     start();assert.equal(c.started,false);assert.deepEqual(calls,[]);
     c.previewLoaded=true;start();start();
     assert.equal(c.currentStation,3);
     assert.equal(calls.shift(),'authority','the renumbering guard is armed before any recovery or reload');
-    assert.deepEqual(copy(calls),found ? [['rm','-f','/temporary/preview.token'],['sh','-c',c.Transactions.unparkToggle+'hyprctl reload\n','sh','/temporary/parked','/temporary/flag'],'runtime'] : ['runtime']);
+    assert.deepEqual(copy(calls),found ? [['rm','-f','/temporary/preview.token'],['sh','-c',c.Transactions.unparkToggle+'hyprctl reload\n','sh','/temporary/parked','/temporary/flag'],'runtime',['setups',true,null]] : ['runtime',['setups',false,null]]);
   }
 });
 

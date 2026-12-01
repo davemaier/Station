@@ -39,6 +39,7 @@ Item {
   readonly property string pluginDir: manifest && typeof manifest.__sourceDir === "string"
     ? manifest.__sourceDir.replace(/\/$/, "") : ""
   onPluginDirChanged: Qt.callLater(wallpaperController.prepareLegacyWallpaper)
+  onStateChanged: if (state === "idle") setupController.setupIdle()
 
   // Operation arbiter. `state` is the operation; `gen` retires stale callbacks.
   property int gen: 0
@@ -110,6 +111,7 @@ Item {
   readonly property string draftSingleTarget: displayController.draftSingleTarget
   readonly property var previewBaseline: displayController.detached(displayController.previewBaseline)
   readonly property var previewApplied: displayController.detached(displayController.previewApplied)
+  readonly property var setupStatus: setupController.setupStatus
   readonly property var monitorBarMinimums: barSettings.monitorBarMinimums
   readonly property var monitorBarMaximumContents: barSettings.monitorBarMaximumContents
 
@@ -363,6 +365,36 @@ Item {
     reportError: function(message) { root.layoutError = message }
     ready: function() { root.maybeStart() }
     finishAuthorityMigration: function(done, reloadRequired) { root.finishAuthorityMigration(done, reloadRequired) }
+    previewReady: function() { setupController.setupPreviewReady() }
+    layoutKept: function(displays, options, kind) { setupController.setupLayoutKept(displays, options, kind) }
+  }
+  Displays.SetupController {
+    id: setupController
+    monitors: root.monitors
+    lanes: root.lanes
+    panelWanted: root.panelWanted
+    internalDisableSource: displayController.internalDisableSource
+    setupList: root.config.displaySetups || []
+    setupAutoSwitch: root.config.autoSwitchSetups !== false
+    setupEligible: root.started && root.config.autoSwitchSetups !== false && root.state === "idle"
+      && !root.workspaceData.pending && !workspace.migrationPhase && !removalGrace.running && !root.panelWanted
+    saveSetupList: function(list) {
+      root.config = Object.assign({}, root.config, { displaySetups: list })
+      store.saveConfig()
+    }
+    saveSetupDecided: function(set) {
+      root.persisted.lastDecidedSet = set
+      store.saveState()
+    }
+    previewSetup: function(draft, options) { return displayController.previewSetupLayout(draft, options) }
+    keepSetup: function() { return displayController.keepSetupPreview() }
+    notifySetup: function(text) { Quickshell.execDetached(["notify-send", "--", "Station", text]) }
+    setupCurrentLayout: function() {
+      var draft = displayController.detached(displayController.displayDraft)
+      return { draft: draft, options: { mode: displayController.draftMode,
+        singleTarget: displayController.draftSingleTarget, mirrorSource: displayController.draftMirrorSource,
+        enabled: draft.filter(function(display) { return display.enabled }).map(function(display) { return display.name }) } }
+    }
   }
   WallpaperUi.WallpaperController {
     id: wallpaperController
@@ -616,6 +648,8 @@ Item {
       return
     }
     started = true
+    // Read before the token is removed below: a found token means crash recovery.
+    var recovered = displayController.previewFound
     workspaceAuthority.claim()
     stations.currentStation = startingStation()
     if (hyprSession && hyprSession !== savedSession) {
@@ -629,6 +663,7 @@ Item {
     }
     displayController.migrateMonitorPrecedence(function() { compositor.refresh(true, function() {
       applyRuntime()
+      setupController.setupStart(recovered, persisted.lastDecidedSet)
       if (!config.hideNative && persisted.stockLease) leases.restoreStockLease()
       if (!config.hideDisplay && persisted.displayLease) leases.restoreDisplayLease()
       leases.acquireStockLeases()
@@ -773,6 +808,9 @@ Item {
   function previewLayout() { return displayController.previewLayout() }
   function keepPreview() { return displayController.keepPreview() }
   function revertPreview(reason) { return displayController.revertPreview(reason) }
+  function applySetup(id) { return setupController.setupApply(id) }
+  function renameSetup(id, name) { return setupController.setupRename(id, name) }
+  function deleteSetup(id) { return setupController.setupDelete(id) }
   function switchStation(value) { return stations.showStation(value) }
   function showWorkspace(value, output) { return stations.showWorkspace(value, output) }
   function setBinding(id, combo) { return keybindings.setBinding(id, combo) }
