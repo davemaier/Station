@@ -63,22 +63,30 @@ string; notifications use argv `["notify-send", "--", "Station", text]`.
   `syncDisplayDraft` yields (`availableModes`, `description`, size, `lane`, ...) and
   one mode rule: the saved mode when offered, else the same resolution at the nearest
   refresh, else the current mode. The saved scale is kept only when the resolution is
-  kept; otherwise the current scale.
+  kept; otherwise the current scale. Both end with one packing step: if the result
+  overlaps, outputs are packed left to right in x order, top-aligned.
 - **`lib/displays/SetupController.qml`**: settle timer, last decided set, pending
   source, switch in progress. Gets data and finite ports, never the Service. Its
   functions carry a `setup` prefix, because `test/helpers/runtime-source.cjs` flattens
   owners into one context.
-- **`DisplayController.qml`**: `previewSetupLayout(draft, options)` sets
-  `displayDraft`, `draftMode`, `draftSingleTarget` and `draftMirrorSource`, then calls
-  `previewLayout`. `finishKeep` calls the port `layoutKept(displays, options)` on
-  success.
+- **`DisplayController.qml`**: `previewSetupLayout(draft, options)` returns `busy`
+  unless `draftEditable`, sets `displayDraft`, `draftMode`, `draftSingleTarget` and
+  `draftMirrorSource`, calls `previewLayout`, and restores with `syncDisplayDraft` when
+  that does not return `started`. A new port `previewReady()` is called only from the
+  token-renewal success callback in `finishPreviewApply`, where `previewBusy` and
+  `migrationPending` are false. `keepSetupPreview()` is `keepPreview` with write kind
+  `setup`: `startKeepFiles` never clears Omarchy's internal-disable flag for it, a
+  flag parked during the preview is always returned, and `finishKeep` treats its
+  failure like a preview failure. `finishKeep` calls the port `layoutKept(displays,
+  options)` synchronously in its success branch, before `refresh`.
 - **Service**: instantiates the controller and forwards state, `panelWanted`, removal
   grace and monitor snapshots; `setSetting` accepts `autoSwitchSetups`.
 - **Bridge**: `ServiceContract.js`, `BarServiceProxy.qml`, bridge tests: actions
   `applySetup(id)`, `renameSetup(id, name)`, `deleteSetup(id)`; snapshot `setupStatus`
   (`currentId`, `message`).
 - **`StationPanel.qml`**: `settingsTabPort` gains those actions and `setupStatus`;
-  `keyCatcher.blocked` binds to the Settings tab's `editing` while a name is edited.
+  `keyCatcher.blocked` binds to the Settings tab's `nameEditorFocused`, which mirrors
+  the rename field's `activeFocus`. Enter and Escape return focus to `keyCatcher`.
 - **`SettingsTab.qml`**: see [Interface](#interface).
 
 ## Remembering
@@ -102,25 +110,29 @@ or applying, and its own transactions cause events.
 1. Whenever the service is eligible (toggle on, state `idle`, no migration or removal
    grace, panel not wanted) and the current set differs from `lastDecidedSet`, a 1.5 s
    settle timer starts; a change of set restarts it.
-2. When it fires and the service is still eligible: store the set as `lastDecidedSet`.
-   With more than four monitors or no setup for it, stop. Resolve it with `toLayout`;
-   if `differs` is false, stop.
-3. Apply through the preview path: `previewSetupLayout`, then `keepPreview` as soon as
-   the preview is applied. This keeps survivor enabling and focus, window migration,
-   panel evacuation, expected events and the watchdog. With the panel closed no
-   countdown is shown.
-4. Success: notify `Switched to <name>`. A failed or cancelled preview or Keep: notify
-   `Could not switch to <name>. The previous layout is still active.`
+2. When it fires, the service is still eligible and the set still differs from
+   `lastDecidedSet` (an unplug and replug within 1.5 s decides nothing): store the set
+   as `lastDecidedSet`. With more than four monitors or no setup for it, stop. Resolve
+   it with `toLayout`; if `differs` is false, stop.
+3. Apply through the preview path: `previewSetupLayout`, then `keepSetupPreview` when
+   `previewReady` arrives during this switch. This keeps survivor enabling and focus,
+   window migration, panel evacuation, expected events and the watchdog, which covers
+   the switch until Keep. The 12-second confirmation is skipped. If the panel opens
+   before `previewReady`, the switch hands over to the normal countdown and the user
+   decides.
+4. Success (`layoutKept`): notify `Switched to <name>`. A return to `idle` without it:
+   notify `Could not switch to <name>. The previous layout is still active.`
 
 `differs` compares enabled state and mirror source for every output, and mode, position,
 scale and rotation only for enabled outputs that are not mirror sinks, because the
 compositor does not report their own geometry. A set is decided once, so personal rules
-or Omarchy's internal-monitor flag cannot cause a loop.
+or the internal-disable flag that override part of a setup cannot cause a loop.
 
-At start, after `maybeStart` has finished, crash recovery included: with no
-`lastDecidedSet`, store the current set as decided and record the current layout when
-no setup exists for it. A shell restart on the same set changes nothing; a login on
-another set switches.
+At start, after `maybeStart`: with no `lastDecidedSet`, store the current set as
+decided and record the current layout when no setup exists for it. When start found a
+preview token (crash recovery, whose reload cannot be awaited), store the current set
+as decided and do not switch. A shell restart on the same set changes nothing; a login
+on another set switches.
 
 ## Applying by hand
 
@@ -137,8 +149,8 @@ the shared rule. Bit depth carries over only for identical identities. A missing
 source or single target falls to the internal monitor, else the leftmost enabled one.
 Unpaired saved outputs are dropped. Unpaired connected monitors keep their current mode;
 they are enabled in Extend, mirror the source in Mirror, and are disabled in Single.
-Enabled ones go right of the layout, top-aligned, then snapped. If the result overlaps,
-outputs are packed left to right in x order, top-aligned.
+Enabled ones go right of the layout, top-aligned, then snapped. The shared packing step
+follows.
 
 The result opens the normal preview with the 12-second Keep/Revert countdown, and stays
 editable. The source stays pending until `layoutKept` consumes it; any return to `idle`
@@ -173,8 +185,11 @@ holds the countdown.
   scale rule, overlap packing, role fallback, normalize.
 - Through `test/helpers/display-transaction.cjs` (with `SetupController` added to
   `runtime-source.cjs`): Keep remembers; settle debounce; no switch while the panel is
-  wanted or a preview runs; a set is decided once; restart on the same set does not
-  switch; a staged switch evacuates and migrates like a preview; failure notifies;
+  wanted or a preview runs; a set is decided once; replug within the settle time
+  decides nothing; restart on the same set or after a found token does not switch; a
+  staged switch evacuates and migrates like a preview and keeps only on `previewReady`;
+  a failed preview is never kept; the internal-disable flag survives an automatic
+  Keep; opening the panel mid-switch hands over to the countdown; failure notifies;
   hand apply then Keep makes a copy; Revert clears the source.
 - Bridge, Store and panel tests updated; QML compile lint; `python3 test/run.py all`
   before each runtime commit.
@@ -186,6 +201,8 @@ holds the countdown.
 
 New `docs/contracts/setups.md`; entries in `docs/contracts.md` and
 `architecture#owners`; `contracts/displays#preview` and `#keep` note the staged switch
-and `layoutKept`; a decision in `docs/decisions.md` that this fork replays remembered
-layouts on purpose, through the preview path; a row in the system authority table; a
-CHANGELOG entry. Then `python3 docs/find.py --index`.
+and `layoutKept`; `contracts/displays#internal-monitor-off-flag` notes the `setup`
+kind; a decision in `docs/decisions.md` that this fork replays remembered layouts on
+purpose, through the preview path, and that an automatic switch skips the 12-second
+confirmation while the watchdog covers it until Keep; a row in the system authority
+table; a CHANGELOG entry. Then `python3 docs/find.py --index`.
