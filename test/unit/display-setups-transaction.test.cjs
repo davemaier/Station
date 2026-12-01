@@ -442,3 +442,26 @@ test('Service wires the setup controller to the display transaction and its own 
     assert.match(service, new RegExp('function ' + name + '\\('));
   assert.match(service, /readonly property var setupStatus: setupController\.setupStatus/);
 });
+
+// The bar bridge: the replacement bar's panel reaches setups only through it.
+const ServiceContract = require('../../lib/panel/ServiceContract.js');
+const proxySource = readFileSync(join(__dirname, '../../lib/panel/BarServiceProxy.qml'), 'utf8');
+
+test('setups cross the bar bridge as detached data and three actions', () => {
+  const root = { setupStatus: { currentId: '2', message: '' }, wallpaper: {}, manifest: null };
+  const data = ServiceContract.snapshot(root);
+  assert.deepEqual(data.setupStatus, { currentId: '2', message: '' });
+  data.setupStatus.currentId = 'x';
+  assert.equal(root.setupStatus.currentId, '2', 'the snapshot is a copy');
+  const calls = [];
+  const actions = ServiceContract.actions(new Proxy({}, { get: (_, name) => (...args) => {
+    calls.push([name, args]); return 'started'; } }));
+  assert.equal(actions.applySetup('2'), 'started');
+  actions.renameSetup('2', 'Desk');
+  actions.deleteSetup('3');
+  assert.deepEqual(calls, [['applySetup', ['2']], ['renameSetup', ['2', 'Desk']], ['deleteSetup', ['3']]]);
+  assert.match(proxySource,
+    /readonly property var setupStatus: snapshot && snapshot\.setupStatus \? snapshot\.setupStatus : \(\{ currentId: "", message: "" \}\)/);
+  for (const [name, args] of [['applySetup', 'id'], ['renameSetup', 'id, name'], ['deleteSetup', 'id']])
+    assert.ok(proxySource.includes(`function ${name}(${args}) { return call("${name}", [${args}]) }`), name);
+});

@@ -35,6 +35,7 @@ QtObject {
   readonly property bool panelWanted: snapshot ? snapshot.panelWanted === true : false
   readonly property int rememberedTab: snapshot ? snapshot.rememberedTab : 0
   readonly property string rememberedDisplayName: snapshot ? snapshot.rememberedDisplayName : ""
+  readonly property var setupStatus: snapshot && snapshot.setupStatus ? snapshot.setupStatus : ({ currentId: "", message: "" })
   readonly property var displayWidgetEnabled: snapshot ? snapshot.displayWidgetEnabled : null
   readonly property var workspaceWidgetEnabled: snapshot ? snapshot.workspaceWidgetEnabled : null
   readonly property var manifest: ({ version: snapshot ? snapshot.pluginVersion : "" })
@@ -107,6 +108,9 @@ QtObject {
   function previewLayout() { return call("previewLayout", []) }
   function keepPreview() { return call("keepPreview", []) }
   function revertPreview(reason) { return call("revertPreview", [reason || ""]) }
+  function applySetup(id) { return call("applySetup", [id]) }
+  function renameSetup(id, name) { return call("renameSetup", [id, name]) }
+  function deleteSetup(id) { return call("deleteSetup", [id]) }
   function acquireStockLeases() { return call("acquireStockLeases", []) }
   function acknowledgePanelEvacuation(serial, screenName) {
     return call("acknowledgePanelEvacuation", [serial, screenName])

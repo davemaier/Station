@@ -120,3 +120,10 @@ normal preview with its countdown. The setup stays the pending source until Keep
 records a copy (see [Remembering](#remembering)); any return to `idle` without a Keep
 clears it. `setupRename` and `setupDelete` change the stored list; deleting the current
 setup changes no layout. `setupStatus` is `{ currentId, message }`.
+
+## Panel members
+
+The panel reaches setups through `setupStatus` and the actions `applySetup(id)`,
+`renameSetup(id, name)` and `deleteSetup(id)`, the same on the direct service and on
+the bar bridge (`ServiceContract.js`, `BarServiceProxy.qml`). The setups themselves and
+`autoSwitchSetups` arrive with `config`; the toggle is changed with `setSetting`.
