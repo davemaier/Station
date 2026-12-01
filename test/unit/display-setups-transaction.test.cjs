@@ -146,7 +146,7 @@ function setupHarness({ panel = false, b = lgB } = {}) {
   Object.defineProperty(c, 'setupList', { configurable: true, get: () => c.config.displaySetups || [] });
   Object.defineProperty(c, 'setupAutoSwitch', { configurable: true, get: () => c.config.autoSwitchSetups !== false });
   Object.defineProperty(c, 'setupEligible', { configurable: true, get: () => c.config.autoSwitchSetups !== false
-    && c.state === 'idle' && !c.workspaceData.pending && !c.migrationPhase && !c.removalGrace.running && !c.panelWanted });
+    && c.state === 'idle' && !c.workspaceData.pending && !c.migrationPhase && !c.removalGrace.running });
   // Service.qml ports.
   c.saveSetupList = list => { c.config = Object.assign({}, c.config, { displaySetups: list }); c.saveConfig(); };
   c.saveSetupDecided = set => { c.persisted.lastDecidedSet = set; c.saveState(); };
@@ -246,13 +246,14 @@ test('the settle timer restarts when the set changes and a quick replug decides 
 });
 
 test('no switch while the service is not eligible, then one when it is', () => {
-  const { h, c, notes } = setupHarness({ panel: true });
+  const { h, c, notes } = setupHarness();
   c.setupStart(false, null);
   c.saveSetupList(Setups.remember(c.config.displaySetups, presentationSetup(c), ''));
+  c.removalGrace.running = true;
   connect(h, beamerB);
   c.setupEvaluate();
-  assert.equal(c.setupSettle.running, false, 'the panel is open');
-  c.panelWanted = false;
+  assert.equal(c.setupSettle.running, false, 'a removal grace is running');
+  c.removalGrace.running = false;
   c.setupEvaluate();
   settle(c);
   h.drain();
@@ -291,21 +292,35 @@ test('a restart on the same set or after crash recovery does not switch; a login
   assert.deepEqual(login.h.live().map(m => [m.name, m.x]), [['A', 1920], ['B', 0]]);
 });
 
-test('with the panel open when the preview is ready, the countdown decides', () => {
-  const { h, c, notes } = setupHarness();
+test('with the panel open, a switch still applies and keeps itself', () => {
+  const { h, c, notes } = setupHarness({ panel: true });
   c.setupStart(false, null);
-  c.saveSetupList(Setups.remember(c.config.displaySetups, presentationSetup(c), ''));
+  c.saveSetupList(Setups.rename(Setups.remember(c.config.displaySetups, presentationSetup(c), ''), '2', 'Presentation'));
   connect(h, beamerB);
   c.setupEvaluate();
   settle(c);
-  c.panelWanted = true;
   h.drain();
-  assert.equal(c.state, 'previewing');
-  assert.equal(c.previewCountdown.running, true);
-  assert.equal(c.setupSwitchingId, '');
-  c.revertPreview('');
+  assert.equal(c.state, 'idle');
+  assert.equal(c.previewCountdown.running, false);
+  assert.deepEqual(h.live().map(m => [m.name, m.x]), [['A', 1920], ['B', 0]]);
+  assert.deepEqual(notes, ['Switched to Presentation']);
+});
+
+test('a switch that turns off the panel output moves the panel first', () => {
+  const { h, c, notes } = setupHarness({ panel: true });
+  c.setupStart(false, null);
+  const single = presentationSetup(c);
+  single.mode = 'single';
+  single.singleTarget = 'Lenovo Group Limited 0x40A9';
+  c.saveSetupList(Setups.remember(c.config.displaySetups, single, ''));
+  c.panelScreenName = 'B';
+  connect(h, beamerB);
+  c.setupEvaluate();
+  settle(c);
   h.drain();
-  assert.deepEqual(notes, [], 'the user decided: no switch notice');
+  assert.ok(h.order.indexOf('panel-closed:B') !== -1 && h.order.indexOf('panel-closed:B') < h.order.indexOf('monitor:B:off'),
+    'the focused panel closes before its output is disabled');
+  assert.equal(notes.length, 1);
 });
 
 test('a failed automatic Keep tells the user the previous layout stays', () => {
@@ -433,7 +448,7 @@ test('Service wires the setup controller to the display transaction and its own 
   assert.match(service, /layoutKept: function\(displays, options, kind\) \{ setupController\.setupLayoutKept\(displays, options, kind\) \}/);
   assert.match(service, /onStateChanged: if \(state === "idle"\) setupController\.setupIdle\(\)/);
   for (const condition of ['root.started', 'root.config.autoSwitchSetups !== false', 'root.state === "idle"',
-    '!root.workspaceData.pending', '!workspace.migrationPhase', '!removalGrace.running', '!root.panelWanted'])
+    '!root.workspaceData.pending', '!workspace.migrationPhase', '!removalGrace.running'])
     assert.ok(service.includes(condition), 'setupEligible checks ' + condition);
   assert.match(service, /notifySetup: function\(text\) \{ Quickshell\.execDetached\(\["notify-send", "--", "Station", text\]\) \}/);
   assert.match(service, /var recovered = displayController\.previewFound\n/);

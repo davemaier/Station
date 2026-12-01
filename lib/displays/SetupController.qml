@@ -11,12 +11,11 @@ Item {
   // Data, bound by the Service.
   property var monitors: []
   property var lanes: ({})
-  property bool panelWanted: false
   property string internalDisableSource: ""
   property var setupList: []
   property bool setupAutoSwitch: true
-  // The toggle is on, the state is idle, no migration or removal grace runs and the
-  // panel is not wanted.
+  // The toggle is on, the state is idle and no migration or removal grace runs. An open
+  // panel does not block: the preview moves it off an output that leaves.
   property bool setupEligible: false
   // Ports: saveSetupList(list), saveSetupDecided(set), previewSetup(draft, options),
   // keepSetup(), notifySetup(text), setupCurrentLayout() -> { draft, options }.
@@ -121,18 +120,15 @@ Item {
     setupNotify("Could not switch to " + name + ". The previous layout is still active.")
   }
 
-  // The preview of an automatic switch has applied. With the panel wanted, the user
-  // decides through the countdown; otherwise Keep, after the current handler.
+  // The preview of an automatic switch has applied: Keep, after the current handler.
   function setupPreviewReady() {
     if (!setupSwitchingId) return
-    if (panelWanted) { setupEndSwitch(); return }
     var id = setupSwitchingId
     Qt.callLater(function() { root.setupKeepSwitch(id) })
   }
 
   function setupKeepSwitch(id) {
     if (setupSwitchingId !== id) return
-    if (panelWanted) { setupEndSwitch(); return }
     if (keepSetup() !== "started") setupFailSwitch()
   }
 

@@ -372,12 +372,11 @@ Item {
     id: setupController
     monitors: root.monitors
     lanes: root.lanes
-    panelWanted: root.panelWanted
     internalDisableSource: displayController.internalDisableSource
     setupList: root.config.displaySetups || []
     setupAutoSwitch: root.config.autoSwitchSetups !== false
     setupEligible: root.started && root.config.autoSwitchSetups !== false && root.state === "idle"
-      && !root.workspaceData.pending && !workspace.migrationPhase && !removalGrace.running && !root.panelWanted
+      && !root.workspaceData.pending && !workspace.migrationPhase && !removalGrace.running
     saveSetupList: function(list) {
       root.config = Object.assign({}, root.config, { displaySetups: list })
       store.saveConfig()
